@@ -6,8 +6,9 @@ import {
   View,
   StyleSheet,
 } from 'react-native';
-import MentionListItem from './MentionListItem';
+import MentionListItem, { EditorStyles, MentionUser } from './MentionListItem';
 import { isEmpty } from 'lodash';
+
 // Styles
 const styles = StyleSheet.create({
   container: {
@@ -20,13 +21,26 @@ const styles = StyleSheet.create({
   },
 });
 
-export class MentionList extends React.PureComponent {
-  constructor() {
-    super();
+export interface MentionListProps {
+  keyword: string;
+  isTrackingStarted: boolean;
+  list: MentionUser[];
+  loading?: boolean;
+  displayKey: string;
+  secondaryKey?: string;
+  onSuggestionTap: (user: MentionUser) => void;
+  editorStyles: EditorStyles;
+}
+
+export class MentionList extends React.PureComponent<MentionListProps> {
+  previousChar: string;
+
+  constructor(props: MentionListProps) {
+    super(props);
     this.previousChar = ' ';
   }
 
-  renderSuggestionsRow = ({ item }) => {
+  renderSuggestionsRow = ({ item }: { item: MentionUser }) => {
     return (
       <MentionListItem
         secondaryKey={this.props.secondaryKey}
@@ -37,17 +51,18 @@ export class MentionList extends React.PureComponent {
       />
     );
   };
+
   render() {
     const { props } = this;
     const { keyword, isTrackingStarted } = props;
 
-    const withoutAtKeyword = keyword.substr(1, keyword.length);
+    const withoutAtKeyword = keyword.substring(1);
     const list = this.props.list;
     const suggestions =
       withoutAtKeyword !== ''
         ? list.filter(user => {
             return user[props.displayKey]
-              .toLowerCase()
+              ?.toLowerCase()
               .includes(withoutAtKeyword.toLowerCase());
           })
         : list;
@@ -73,7 +88,6 @@ export class MentionList extends React.PureComponent {
               <ActivityIndicator />
             </View>
           }
-          enableEmptySections={true}
           data={suggestions}
           keyExtractor={(item, index) => `${item.id}-${index}`}
           renderItem={rowData => {

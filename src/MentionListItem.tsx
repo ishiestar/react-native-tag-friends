@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { Text, View, TouchableOpacity, StyleSheet, Image, StyleProp, ViewStyle, TextStyle } from 'react-native';
 
 // Styles
 const styles = StyleSheet.create({
@@ -42,15 +42,43 @@ const styles = StyleSheet.create({
   },
 });
 
-export class MentionListItem extends React.PureComponent {
-  onSuggestionTap = (user, hidePanel) => {
+export interface MentionUser {
+  id: string;
+  username: string;
+  avatar?: string;
+  [key: string]: string | undefined;
+}
+
+export interface EditorStyles {
+  mentionListItemWrapper?: StyleProp<ViewStyle>;
+  mentionListItemTextWrapper?: StyleProp<ViewStyle>;
+  mentionListItemTitle?: StyleProp<TextStyle>;
+  mentionListItemUsername?: StyleProp<TextStyle>;
+  mentionsListWrapper?: StyleProp<ViewStyle>;
+  mainContainer?: StyleProp<ViewStyle>;
+  editorContainer?: StyleProp<ViewStyle>;
+  inputMaskTextWrapper?: StyleProp<ViewStyle>;
+  inputMaskText?: StyleProp<TextStyle>;
+  input?: StyleProp<TextStyle>;
+}
+
+export interface MentionListItemProps {
+  item: MentionUser;
+  index?: number;
+  editorStyles: EditorStyles;
+  displayKey: string;
+  secondaryKey?: string;
+  onSuggestionTap: (user: MentionUser) => void;
+}
+
+export class MentionListItem extends React.PureComponent<MentionListItemProps> {
+  onSuggestionTap = (user: MentionUser, _hidePanel?: boolean): void => {
     this.props.onSuggestionTap(user);
   };
 
   render() {
     const {
       item: user,
-      index,
       editorStyles,
       displayKey,
       secondaryKey,
@@ -71,7 +99,7 @@ export class MentionListItem extends React.PureComponent {
           </Text>
           {secondaryKey ? (
             <Text
-              style={[styles.username, editorStyles.mentionListItemUsername]}>
+              style={[editorStyles.mentionListItemUsername]}>
               {user[secondaryKey]}
             </Text>
           ) : (

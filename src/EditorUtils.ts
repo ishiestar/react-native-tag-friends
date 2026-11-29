@@ -3,12 +3,33 @@
  * functions for our Editor
  */
 
+import React from 'react';
+
+export type MentionKey = [number, number];
+
+export interface MentionData {
+  start: number;
+  end: number;
+  type: string;
+  [key: string]: string | number;
+}
+
+export interface SelectionRange {
+  start: number;
+  end: number;
+}
+
+export interface MentionsWithInputText {
+  map: Map<MentionKey, Record<string, string>>;
+  newValue: string;
+}
+
 export const displayTextWithMentions = (
-  inputText,
-  formatMentionNode,
-  extractionKey,
-  displayKey,
-) => {
+  inputText: string,
+  formatMentionNode: (text: string, key: string) => React.ReactNode,
+  extractionKey: string,
+  displayKey: string,
+): React.ReactNode[] | null => {
   /**
    * Use this function to parse mentions markup @[username](id) in the string value.
    */
@@ -16,7 +37,7 @@ export const displayTextWithMentions = (
     return null;
   }
   const retLines = inputText.split('\n');
-  const formattedText = [];
+  const formattedText: React.ReactNode[] = [];
   retLines.forEach((retLine, rowIndex) => {
     const mentions = EU.findMentions(retLine, extractionKey, displayKey);
     if (mentions.length) {
@@ -31,7 +52,7 @@ export const displayTextWithMentions = (
         );
         formattedText.push(formattedMention);
         if (mentions.length - 1 === index) {
-          const lastStr = retLine.substr(lastIndex); //remaining string
+          const lastStr = retLine.substring(lastIndex); //remaining string
           formattedText.push(lastStr);
         }
       });
@@ -50,25 +71,37 @@ export const EU = {
     italic: 'italic',
     underline: 'underline',
   },
-  isKeysAreSame: (src, dest) => src.toString() === dest.toString(),
-  getLastItemInMap: map => Array.from(map)[map.size - 1],
-  getLastKeyInMap: map => Array.from(map.keys())[map.size - 1],
-  getLastValueInMap: map => Array.from(map.values())[map.size - 1],
-  updateRemainingMentionsIndexes: (map, { start, end }, diff, shouldAdd) => {
+  isKeysAreSame: (src: MentionKey, dest: MentionKey): boolean =>
+    src.toString() === dest.toString(),
+  getLastItemInMap: <K, V>(map: Map<K, V>): [K, V] =>
+    Array.from(map)[map.size - 1],
+  getLastKeyInMap: <K, V>(map: Map<K, V>): K =>
+    Array.from(map.keys())[map.size - 1],
+  getLastValueInMap: <K, V>(map: Map<K, V>): V =>
+    Array.from(map.values())[map.size - 1],
+  updateRemainingMentionsIndexes: (
+    map: Map<MentionKey, Record<string, string>>,
+    { start, end }: SelectionRange,
+    diff: number,
+    shouldAdd: boolean,
+  ): Map<MentionKey, Record<string, string>> => {
     var newMap = new Map(map);
     const keys = EU.getSelectedMentionKeys(newMap, { start, end });
     keys.forEach(key => {
-      const newKey = shouldAdd
+      const newKey: MentionKey = shouldAdd
         ? [key[0] + diff, key[1] + diff]
         : [key[0] - diff, key[1] - diff];
       const value = newMap.get(key);
       newMap.delete(key);
       //ToDo+ push them in the same order.
-      newMap.set(newKey, value);
+      newMap.set(newKey, value!);
     });
     return newMap;
   },
-  getSelectedMentionKeys: (map, { start, end }) => {
+  getSelectedMentionKeys: (
+    map: Map<MentionKey, Record<string, string>>,
+    { start, end }: SelectionRange,
+  ): MentionKey[] => {
     // mention [2, 5],
     // selection [3, 6]
     const mantionKeys = [...map.keys()];
@@ -77,14 +110,21 @@ export const EU = {
     );
     return keys;
   },
-  findMentionKeyInMap: (map, cursorIndex) => {
+  findMentionKeyInMap: (
+    map: Map<MentionKey, Record<string, string>>,
+    cursorIndex: number,
+  ): MentionKey | undefined => {
     // const keys = Array.from(map.keys())
     // OR
     const keys = [...map.keys()];
     const key = keys.filter(([a, b]) => EU.between(cursorIndex, a, b))[0];
     return key;
   },
-  addMenInSelection: (selection, prevSelc, mentions) => {
+  addMenInSelection: (
+    selection: SelectionRange,
+    prevSelc: SelectionRange,
+    mentions: Map<MentionKey, Record<string, string>>,
+  ): SelectionRange => {
     /**
      * Both Mentions and Selections are 0-th index based in the strings
      * meaning their indexes in the string start from 0
@@ -117,11 +157,11 @@ export const EU = {
     return sel;
   },
   moveCursorToMentionBoundry: (
-    selection,
-    prevSelc,
-    mentions,
-    isTrackingStarted,
-  ) => {
+    selection: SelectionRange,
+    prevSelc: SelectionRange,
+    mentions: Map<MentionKey, Record<string, string>>,
+    isTrackingStarted: boolean,
+  ): SelectionRange => {
     /**
      * Both Mentions and Selections are 0-th index based in the strings
      * moveCursorToMentionBoundry will move cursor to the start
@@ -151,18 +191,23 @@ export const EU = {
     });
     return sel;
   },
-  between: (x, min, max) => x >= min && x <= max,
-  sum: (x, y) => x + y,
-  diff: (x, y) => Math.abs(x - y),
-  isEmpty: str => str === '',
-  getMentionsWithInputText: (inputText, extractionKey, displayKey) => {
+  between: (x: number, min: number, max: number): boolean =>
+    x >= min && x <= max,
+  sum: (x: number, y: number): number => x + y,
+  diff: (x: number, y: number): number => Math.abs(x - y),
+  isEmpty: (str: string): boolean => str === '',
+  getMentionsWithInputText: (
+    inputText: string,
+    extractionKey: string,
+    displayKey: string,
+  ): MentionsWithInputText | null => {
     /**
      * translate provided string e.g. `Hey @mrazadar this is good work.`
      * populate mentions map with [start, end] : {...user}
      * translate inputText to desired format; `Hey @mrazadar this is good work.`
      */
 
-    const map = new Map();
+    const map = new Map<MentionKey, Record<string, string>>();
     let newValue = '';
 
     if (inputText === '') {
@@ -176,20 +221,20 @@ export const EU = {
         let lastIndex = 0;
         let endIndexDiff = 0;
         mentions.forEach((men, index) => {
-          newValue = newValue.concat(retLine.substring(lastIndex, men.start));
+          newValue = newValue.concat(retLine.slice(lastIndex, men.start));
           const username = `@${men[displayKey]}`;
           newValue = newValue.concat(username);
           const menEndIndex = men.start + (username.length - 1);
           map.set([men.start - endIndexDiff, menEndIndex - endIndexDiff], {
-            [extractionKey]: men[extractionKey],
-            [displayKey]: men[displayKey],
+            [extractionKey]: men[extractionKey] as string,
+            [displayKey]: men[displayKey] as string,
           });
           //indexes diff with the new formatted string.
           endIndexDiff = endIndexDiff + Math.abs(men.end - menEndIndex);
           //update last index
           lastIndex = men.end + 1;
           if (mentions.length - 1 === index) {
-            const lastStr = retLine.substr(lastIndex); //remaining string
+            const lastStr = retLine.substring(lastIndex); //remaining string
             newValue = newValue.concat(lastStr);
           }
         });
@@ -205,7 +250,11 @@ export const EU = {
       newValue,
     };
   },
-  findMentions: (val, extractionKey, displayKey) => {
+  findMentions: (
+    val: string,
+    extractionKey: string,
+    displayKey: string,
+  ): MentionData[] => {
     /**
      * Both Mentions and Selections are 0-th index based in the strings
      * meaning their indexes in the string start from 0
@@ -214,8 +263,8 @@ export const EU = {
      * @returns list of found mentions
      */
     let reg = /@\[([^\]]+?)\]\(id:([^\]]+?)\)/gim;
-    let indexes = [];
-    let match;
+    let indexes: MentionData[] = [];
+    let match: RegExpExecArray | null;
     while ((match = reg.exec(val))) {
       indexes.push({
         start: match.index,
@@ -227,7 +276,11 @@ export const EU = {
     }
     return indexes;
   },
-  whenTrue: (next, current, key) => {
+  whenTrue: (
+    next: Record<string, unknown>,
+    current: Record<string, unknown>,
+    key: string,
+  ): boolean => {
     /**
      * whenTrue function will be used to check the
      * boolean props for the component
@@ -239,7 +292,7 @@ export const EU = {
      * and nextProp is a different version/value from
      * previous prop
      */
-    return next[key] && next[key] !== current[key];
+    return !!(next[key] && next[key] !== current[key]);
   },
   displayTextWithMentions: displayTextWithMentions,
 };
