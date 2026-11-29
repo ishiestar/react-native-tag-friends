@@ -17,7 +17,6 @@ const styles = StyleSheet.create({
   suggestionsPanelStyle: {},
   loaderContainer: {},
   mentionsListContainer: {
-    // maxHeight: 100,
   },
 });
 
@@ -61,10 +60,10 @@ export class MentionList extends React.PureComponent<MentionListProps> {
     const suggestions =
       withoutAtKeyword !== ''
         ? list.filter(user => {
-            return user[props.displayKey]
-              ?.toLowerCase()
-              .includes(withoutAtKeyword.toLowerCase());
-          })
+          return user[props.displayKey]
+            ?.toLowerCase()
+            .includes(withoutAtKeyword.toLowerCase());
+        })
         : list;
 
     if (!isTrackingStarted) {
@@ -84,9 +83,11 @@ export class MentionList extends React.PureComponent<MentionListProps> {
           keyboardShouldPersistTaps={'always'}
           horizontal={false}
           ListEmptyComponent={
-            <View style={styles.loaderContainer}>
-              <ActivityIndicator />
-            </View>
+            props.loading ? (
+              <View style={styles.loaderContainer}>
+                <ActivityIndicator />
+              </View>
+            ) : null
           }
           data={suggestions}
           keyExtractor={(item, index) => `${item.id}-${index}`}

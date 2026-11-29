@@ -40,6 +40,7 @@ export interface EditorProps {
   onRef?: React.Ref<TextInput>;
   secondaryKey?: string;
   textInputMinHeight?: number;
+  excludeExistingMentions?: boolean;
 }
 
 export interface MentionListRenderProps {
@@ -267,36 +268,69 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     }
   }
 
-  checkForMention(inputText: string, selection: SelectionRange): void {
-    /**
-     * Open mentions list if user
-     * start typing @ in the string anywhere.
-     */
-    const menIndex = selection.start - 1;
-    const lastChar = inputText.slice(menIndex, menIndex + 1);
-    const wordBoundry =
-      this.state.triggerLocation === 'new-word-only'
-        ? this.previousChar.trim().length === 0
-        : true;
+  /**
+   * Opens mentions list if user
+   * starts typing @ in the string anywhere.
+   * prevText is the text before the current edit, used to distinguish
+   * insertion from deletion so we don't conflate missing characters
+   * with whitespace and incorrectly stop tracking.
+   */
+  checkForMention(inputText: string, selection: SelectionRange, prevText: string): void {
+    const isInsertion = inputText.length > prevText.length;
+
+    // Re-trigger tracking when tracking is not active but an @ exists with no
+    // word-separator between it and the end of the text (handles deletions of
+    // the separator that was stopping tracking, e.g. deleting the space in
+    // "@john |cursor").
+    const lastSeparatorIndex = Math.max(
+      inputText.lastIndexOf(' '),
+      inputText.lastIndexOf('\n'),
+    );
     if (
       inputText.includes('@') &&
       !this.state.isTrackingStarted &&
-      inputText.substring(inputText.lastIndexOf('@'), inputText.length) ===
-      inputText.substring(inputText.lastIndexOf(' ') + 1, inputText.length)
+      inputText.substring(inputText.lastIndexOf('@')) ===
+      inputText.substring(lastSeparatorIndex + 1)
     ) {
-      //Making sure mentions are tracked when space character is deleted after an
-      //@ tagged keyword
       this.startTracking(inputText.lastIndexOf('@'));
       this.updateSuggestions(
-        inputText.substring(inputText.lastIndexOf('@') + 1, inputText.length),
+        inputText.substring(inputText.lastIndexOf('@') + 1),
       );
     }
-    if (lastChar === this.state.trigger && wordBoundry) {
-      this.startTracking(menIndex);
-    } else if (lastChar.trim() === '' && this.state.isTrackingStarted) {
-      this.stopTracking();
+
+    if (isInsertion) {
+      // onChangeText fires before onSelectionChange, so selection still
+      // reflects the cursor position *before* the character was inserted.
+      // The just-typed character therefore sits at selection.start in the
+      // new text.
+      const menIndex = selection.start;
+      const lastChar = inputText.slice(menIndex, menIndex + 1);
+      const wordBoundry =
+        this.state.triggerLocation === 'new-word-only'
+          ? this.previousChar.trim().length === 0
+          : true;
+
+      if (lastChar === this.state.trigger && wordBoundry) {
+        this.startTracking(menIndex);
+      } else if (lastChar.trim() === '' && this.state.isTrackingStarted) {
+        // A space or newline was explicitly typed — stop tracking.
+        this.stopTracking();
+      }
+
+      this.previousChar = lastChar;
+    } else {
+      // Deletion: continue tracking as long as the '@' trigger is still
+      // present at the position where tracking started. Only stop if it
+      // was removed.
+      if (
+        this.isTrackingStarted &&
+        (inputText.length <= this.menIndex ||
+          inputText[this.menIndex] !== this.state.trigger)
+      ) {
+        this.stopTracking();
+      }
     }
-    this.previousChar = lastChar;
+
     this.identifyKeyword(inputText);
   }
 
@@ -589,7 +623,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
       formattedText: this.formatText(text),
       // selection,
     });
-    this.checkForMention(text, selection);
+    this.checkForMention(text, selection, prevText);
 
     this.sendMessageToFooter(text);
   };
@@ -671,7 +705,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         displayKey={this.props.displayKey || 'username'}
         secondaryKey={this.props.secondaryKey}
         loading={this.props.loading}
-        list={this.props.list}
+        list={mentionListProps.list}
         keyword={this.state.keyword}
         isTrackingStarted={this.state.isTrackingStarted}
         onSuggestionTap={this.onSuggestionTap}
@@ -687,8 +721,17 @@ export class Editor extends React.Component<EditorProps, EditorState> {
       return null;
     }
 
+    const extractionKey = props.extractionKey || 'id';
+    const mentionedIds = new Set(
+      Array.from(this.mentionsMap.values()).map(u => u[extractionKey]),
+    );
+    const unmentionedList =
+      props.excludeExistingMentions
+        ? props.list.filter(user => !mentionedIds.has(user[extractionKey] ?? ''))
+        : props.list;
+
     const mentionListProps: MentionListRenderProps = {
-      list: props.list,
+      list: unmentionedList,
       keyword: state.keyword,
       isTrackingStarted: state.isTrackingStarted,
       onSuggestionTap: this.onSuggestionTap.bind(this),
