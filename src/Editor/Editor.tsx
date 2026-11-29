@@ -13,11 +13,10 @@ import {
     StyleProp,
     ViewStyle,
 } from 'react-native';
-import { EditorProps, EditorState, MentionListRenderProps } from './types';
-import { EU, MentionKey, MentionsWithInputText, SelectionRange } from '../EditorUtils';
+import { EditorProps, EditorState, MentionKey, MentionListRenderProps, MentionsWithInputText, SelectionRange, EditorStyles, MentionUser } from '../types';
+import { EU } from '../EditorUtils';
 import styles from './EditorStyles';
 import MentionList from '../MentionList';
-import { EditorStyles, MentionUser } from '../MentionListItem';
 
 export class Editor extends React.Component<EditorProps, EditorState> {
     mentionsMap: Map<MentionKey, Record<string, string>>;

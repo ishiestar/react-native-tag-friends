@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { MentionData, MentionKey, MentionsWithInputText, SelectionRange } from './types';
+import { MentionData, MentionKey, MentionsWithInputText, SelectionRange } from '../types';
 
 const displayTextWithMentions = (
   inputText: string,

@@ -5,10 +5,10 @@ import {
   Animated,
   View,
 } from 'react-native';
-import MentionListItem, { MentionUser } from '../MentionListItem';
+import MentionListItem from './MentionListItem';
 import { isEmpty } from 'lodash';
-import { MentionListProps } from './types';
-import styles from './styles';
+import { MentionListProps, MentionUser } from '../types';
+import { mentionListStyles as styles } from './styles';
 
 export class MentionList extends React.PureComponent<MentionListProps> {
   previousChar: string;
