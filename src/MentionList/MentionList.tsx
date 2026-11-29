@@ -4,32 +4,11 @@ import {
   FlatList,
   Animated,
   View,
-  StyleSheet,
 } from 'react-native';
-import MentionListItem, { EditorStyles, MentionUser } from './MentionListItem';
+import MentionListItem, { MentionUser } from '../MentionListItem';
 import { isEmpty } from 'lodash';
-
-// Styles
-const styles = StyleSheet.create({
-  container: {
-    maxHeight: 300,
-  },
-  suggestionsPanelStyle: {},
-  loaderContainer: {},
-  mentionsListContainer: {
-  },
-});
-
-export interface MentionListProps {
-  keyword: string;
-  isTrackingStarted: boolean;
-  list: MentionUser[];
-  loading?: boolean;
-  displayKey: string;
-  secondaryKey?: string;
-  onSuggestionTap: (user: MentionUser) => void;
-  editorStyles: EditorStyles;
-}
+import { MentionListProps } from './types';
+import styles from './styles';
 
 export class MentionList extends React.PureComponent<MentionListProps> {
   previousChar: string;
