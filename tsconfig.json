@@ -3,17 +3,18 @@
     "target": "esnext",
     "module": "commonjs",
     "lib": ["esnext"],
-    "jsx": "react-native",
+    "jsx": "react",
     "strict": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "rootDir": "src",
+    "outDir": "dist",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
-    "moduleResolution": "node",
     "resolveJsonModule": true,
-    "allowJs": false,
-    "noEmit": true,
-    "baseUrl": ".",
     "skipLibCheck": true
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "dist"]
 }
