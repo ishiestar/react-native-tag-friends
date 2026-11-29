@@ -1,30 +1,8 @@
-/**
- * EditorUtils contains helper
- * functions for our Editor
- */
 
 import React from 'react';
+import { MentionData, MentionKey, MentionsWithInputText, SelectionRange } from './types';
 
-export type MentionKey = [number, number];
-
-export interface MentionData {
-  start: number;
-  end: number;
-  type: string;
-  [key: string]: string | number;
-}
-
-export interface SelectionRange {
-  start: number;
-  end: number;
-}
-
-export interface MentionsWithInputText {
-  map: Map<MentionKey, Record<string, string>>;
-  newValue: string;
-}
-
-export const displayTextWithMentions = (
+const displayTextWithMentions = (
   inputText: string,
   formatMentionNode: (text: string, key: string) => React.ReactNode,
   extractionKey: string,
@@ -64,21 +42,26 @@ export const displayTextWithMentions = (
   return formattedText;
 };
 
-export const EU = {
+const EU = {
   specialTagsEnum: {
     mention: 'mention',
     strong: 'strong',
     italic: 'italic',
     underline: 'underline',
   },
+
   isKeysAreSame: (src: MentionKey, dest: MentionKey): boolean =>
     src.toString() === dest.toString(),
+
   getLastItemInMap: <K, V>(map: Map<K, V>): [K, V] =>
     Array.from(map)[map.size - 1],
+
   getLastKeyInMap: <K, V>(map: Map<K, V>): K =>
     Array.from(map.keys())[map.size - 1],
+
   getLastValueInMap: <K, V>(map: Map<K, V>): V =>
     Array.from(map.values())[map.size - 1],
+
   updateRemainingMentionsIndexes: (
     map: Map<MentionKey, Record<string, string>>,
     { start, end }: SelectionRange,
@@ -93,33 +76,31 @@ export const EU = {
         : [key[0] - diff, key[1] - diff];
       const value = newMap.get(key);
       newMap.delete(key);
-      //ToDo+ push them in the same order.
       newMap.set(newKey, value!);
     });
     return newMap;
   },
+
   getSelectedMentionKeys: (
     map: Map<MentionKey, Record<string, string>>,
     { start, end }: SelectionRange,
   ): MentionKey[] => {
-    // mention [2, 5],
-    // selection [3, 6]
-    const mantionKeys = [...map.keys()];
-    const keys = mantionKeys.filter(
+    const mentionKeys = [...map.keys()];
+    const keys = mentionKeys.filter(
       ([a, b]) => EU.between(a, start, end) || EU.between(b, start, end),
     );
     return keys;
   },
+
   findMentionKeyInMap: (
     map: Map<MentionKey, Record<string, string>>,
     cursorIndex: number,
   ): MentionKey | undefined => {
-    // const keys = Array.from(map.keys())
-    // OR
     const keys = [...map.keys()];
     const key = keys.filter(([a, b]) => EU.between(cursorIndex, a, b))[0];
     return key;
   },
+
   addMenInSelection: (
     selection: SelectionRange,
     prevSelc: SelectionRange,
@@ -127,7 +108,7 @@ export const EU = {
   ): SelectionRange => {
     /**
      * Both Mentions and Selections are 0-th index based in the strings
-     * meaning their indexes in the string start from 0
+     * meaning their indices in the string start from 0
      * While user made a selection automatically add mention in the selection.
      */
     const sel = { ...selection };
@@ -167,7 +148,6 @@ export const EU = {
      * moveCursorToMentionBoundry will move cursor to the start
      * or to the end of mention based on user traverse direction.
      */
-
     const sel = { ...selection };
     if (isTrackingStarted) {
       return sel;
@@ -191,20 +171,25 @@ export const EU = {
     });
     return sel;
   },
+
   between: (x: number, min: number, max: number): boolean =>
     x >= min && x <= max,
+
   sum: (x: number, y: number): number => x + y,
+
   diff: (x: number, y: number): number => Math.abs(x - y),
+
   isEmpty: (str: string): boolean => str === '',
+
   getMentionsWithInputText: (
     inputText: string,
     extractionKey: string,
     displayKey: string,
   ): MentionsWithInputText | null => {
     /**
-     * translate provided string e.g. `Hey @mrazadar this is good work.`
+     * translate provided string e.g. `Hey @username this is good work.`
      * populate mentions map with [start, end] : {...user}
-     * translate inputText to desired format; `Hey @mrazadar this is good work.`
+     * translate inputText to desired format; `Hey @username this is good work.`
      */
 
     const map = new Map<MentionKey, Record<string, string>>();
@@ -250,6 +235,7 @@ export const EU = {
       newValue,
     };
   },
+
   findMentions: (
     val: string,
     extractionKey: string,
@@ -276,6 +262,7 @@ export const EU = {
     }
     return indexes;
   },
+
   whenTrue: (
     next: Record<string, unknown>,
     current: Record<string, unknown>,

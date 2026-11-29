@@ -15,7 +15,7 @@ import {
   ViewStyle,
 } from 'react-native';
 
-import EU, { MentionKey, SelectionRange, MentionsWithInputText } from './EditorUtils';
+import { EU, MentionKey, SelectionRange, MentionsWithInputText } from './EditorUtils';
 import styles from './EditorStyles';
 import MentionList from './MentionList';
 import { EditorStyles, MentionUser } from './MentionListItem';

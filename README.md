@@ -86,7 +86,7 @@ export const formatMentionTextToApiFormat = (inputText, extractionKey, displayKe
 
 **`list: array`** The list of user objects to show as mention suggestions. Every object must include the field named by `extractionKey` (unique identifier) and `displayKey` (display name). By default all users are always shown, allowing the same user to be mentioned multiple times. Set `excludeExistingMentions` to automatically hide already-mentioned users.
 
-**`initialValue: string`** Use this to initialize TextInput with the initial value. Usage: `initialValue="Hey @[mrazadar](id:1) this is good work"`
+**`initialValue: string`** Use this to initialize TextInput with the initial value. Usage: `initialValue="Hey @[username](id:1) this is good work"`
 
 **`clearInput: bool`** When true input will be cleared automatically.
 
