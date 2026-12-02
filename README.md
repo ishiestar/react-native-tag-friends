@@ -182,5 +182,6 @@ interface MentionUser {
 - Avatars can now be hidden by passing `hideAvatar={true}`. By default all users with no avatar will show a fallback initials badge. 
 - Exported standalone utility functions (`findMentions`, `displayTextWithMentions`, `getMentionsWithInputText`, `updateRemainingMentionsIndexes`, `getSelectedMentionKeys`, `findMentionKeyInMap`, `addMenInSelection`, `moveCursorToMentionBoundry`, `isKeysAreSame`, `getLastKeyInMap`, `whenTrue`) and `specialTagsEnum` (plus `SpecialTag` type) directly from the package root; `EU` remains exported for backwards compatibility.
 - Removed unused helpers from `EU` (`getLastItemInMap`, `getLastValueInMap`, `sum`, `isEmpty`, `between`, and `diff`).
-- Updated the `EU.findMentions` usage snippet to match its `(val, extractionKey, displayKey)` signature.
+- Fixed the `EU.findMentions` usage snippet to match its `(val, extractionKey, displayKey)` signature (required since `v1.0.5`).
+- Removed the `lodash` usage and `@types/lodash` devDependency.
 
