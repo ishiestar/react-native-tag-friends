@@ -1,3 +1,3 @@
-import MentionList from "./MentionList"
+import MentionList from "./MentionList";
 
-export default MentionList
+export default MentionList;

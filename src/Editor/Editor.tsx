@@ -502,40 +502,51 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             selection.end = selection.end + 1;
         }
         if (text.length < prevText.length) {
-            /**
-             * if user is back pressing and it
-             * deletes the mention remove it from
-             * actual string.
-             */
-
             let charDeleted = Math.abs(text.length - prevText.length);
-            const totalSelection = {
-                start: selection.start,
-                end: charDeleted > 1 ? selection.start + charDeleted : selection.start,
-            };
-            /**
-             * REmove all the selected mentions
-             */
-            if (totalSelection.start === totalSelection.end) {
-                //single char deleting
+            const isCollapsedSelection = selection.start === selection.end;
+
+            if (isCollapsedSelection) {
+                // onChangeText fires before onSelectionChange, so selection.start
+                // is the cursor position *before* the deletion; the deleted
+                // character(s) sit immediately before selection.start.
+                const deletedEndIndex = Math.max(0, selection.start - 1);
                 const key = EU.findMentionKeyInMap(
                     this.mentionsMap,
-                    totalSelection.start,
+                    deletedEndIndex,
                 );
                 if (key && key.length) {
                     this.mentionsMap.delete(key);
-                    /**
-                     * don't need to worry about multi-char selection
-                     * because our selection automatically select the
-                     * whole mention string.
-                     */
-                    const initial = text.substring(0, key[0]); //mention start index
-                    text = initial + text.substring(key[1]); // mentions end index
-                    charDeleted = charDeleted + Math.abs(key[0] - key[1]); //1 is already added in the charDeleted
-                    this.mentionsMap.delete(key);
+                    const initial = text.substring(0, key[0]);
+                    // charDeleted characters inside [key[0], key[1]] were already
+                    // removed by the input; slice off the remainder of the mention.
+                    const afterMentionIndex = Math.max(
+                        key[0],
+                        key[1] + 1 - charDeleted,
+                    );
+                    text = initial + text.substring(afterMentionIndex);
+                    charDeleted = key[1] - key[0] + 1;
+                } else if (charDeleted > 1) {
+                    // Collapsed multi-char deletion (e.g. autocorrect/word delete)
+                    // may overlap a mention earlier in the deleted span.
+                    const deletedRange = {
+                        start: Math.max(0, selection.start - charDeleted),
+                        end: deletedEndIndex,
+                    };
+                    const mentionKeys = EU.getSelectedMentionKeys(
+                        this.mentionsMap,
+                        deletedRange,
+                    );
+                    mentionKeys.forEach(mentionKey => {
+                        this.mentionsMap.delete(mentionKey);
+                    });
                 }
             } else {
-                //multi-char deleted
+                // Multi-char range selection deleted: selection.end is exclusive,
+                // so subtract 1 to avoid matching a mention starting at selection.end.
+                const totalSelection = {
+                    start: selection.start,
+                    end: Math.max(selection.start, selection.end - 1),
+                };
                 const mentionKeys = EU.getSelectedMentionKeys(
                     this.mentionsMap,
                     totalSelection,
