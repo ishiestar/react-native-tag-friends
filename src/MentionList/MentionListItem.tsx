@@ -3,8 +3,44 @@ import { Text, View, Pressable, Image } from 'react-native';
 import { MentionListItemProps } from '../types';
 import { mentionItemStyles as styles } from './styles';
 
+interface AvatarProps {
+  avatar?: string;
+  displayName?: string;
+}
+
+const Avatar: React.FC<AvatarProps> = ({ avatar, displayName }) => {
+  if (avatar) {
+    return (
+      <Image
+        style={[styles.wrapper, styles.thumbnailWrapper]}
+        resizeMode="cover"
+        source={{ uri: avatar }}
+      />
+    );
+  }
+
+  const fallbackInitial = (displayName?.trim().charAt(0) || '?').toUpperCase();
+  return (
+    <View
+      style={[
+        styles.wrapper,
+        styles.thumbnailWrapper,
+        styles.avatarPlaceholder,
+      ]}>
+      <Text style={styles.thumbnailChar}>{fallbackInitial}</Text>
+    </View>
+  );
+};
+
 const MentionListItem: React.FC<MentionListItemProps> = React.memo(
-  ({ item: user, editorStyles, displayKey, secondaryKey, onSuggestionTap }) => {
+  ({
+    item: user,
+    editorStyles,
+    displayKey,
+    secondaryKey,
+    hideAvatar = false,
+    onSuggestionTap,
+  }) => {
     const handlePress = useCallback(() => {
       onSuggestionTap(user);
     }, [onSuggestionTap, user]);
@@ -17,12 +53,15 @@ const MentionListItem: React.FC<MentionListItemProps> = React.memo(
           pressed && { opacity: 0.8 },
         ]}
         onPress={handlePress}>
-        <Image
-          style={[styles.wrapper, styles.thumbnailWrapper]}
-          resizeMode="cover"
-          source={{ uri: user.avatar }}
-        />
-        <View style={[styles.text, editorStyles.mentionListItemTextWrapper]}>
+        {hideAvatar ? null : (
+          <Avatar avatar={user.avatar} displayName={user[displayKey]} />
+        )}
+        <View
+          style={[
+            styles.text,
+            hideAvatar ? styles.textNoAvatar : null,
+            editorStyles.mentionListItemTextWrapper,
+          ]}>
           <Text style={[styles.title, editorStyles.mentionListItemTitle]}>
             {user[displayKey]}
           </Text>

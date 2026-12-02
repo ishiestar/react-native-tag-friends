@@ -28,6 +28,10 @@ export const mentionItemStyles = StyleSheet.create({
         marginLeft: 12,
         marginBottom: 4,
     },
+    textNoAvatar: {
+        marginLeft: 0,
+        paddingVertical: 8,
+    },
     title: {
         fontSize: 16,
         marginEnd: 16,
@@ -39,6 +43,11 @@ export const mentionItemStyles = StyleSheet.create({
     },
     thumbnailChar: {
         fontSize: 16,
+        color: 'rgba(0, 0, 0, 0.6)',
+        fontWeight: '500',
+    },
+    avatarPlaceholder: {
+        backgroundColor: 'rgba(0, 0, 0, 0.08)',
     },
     wrapper: {
         width: 40,

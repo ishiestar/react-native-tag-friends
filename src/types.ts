@@ -52,6 +52,7 @@ export interface MentionListItemProps {
     editorStyles: EditorStyles;
     displayKey: string;
     secondaryKey?: string;
+    hideAvatar?: boolean;
     onSuggestionTap: (user: MentionUser) => void;
 }
 
@@ -76,6 +77,7 @@ export interface EditorProps {
     secondaryKey?: string;
     textInputMinHeight?: number;
     excludeExistingMentions?: boolean;
+    hideAvatar?: boolean;
 }
 
 export interface MentionListRenderProps {
@@ -111,6 +113,7 @@ export interface MentionListProps {
     loading?: boolean;
     displayKey: string;
     secondaryKey?: string;
+    hideAvatar?: boolean;
     onSuggestionTap: (user: MentionUser) => void;
     editorStyles: EditorStyles;
 }

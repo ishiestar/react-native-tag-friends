@@ -40,6 +40,7 @@ const MentionList: React.FC<MentionListProps> = React.memo(
     loading,
     displayKey,
     secondaryKey,
+    hideAvatar,
     onSuggestionTap,
     editorStyles,
   }) => {
@@ -53,12 +54,13 @@ const MentionList: React.FC<MentionListProps> = React.memo(
         <MentionListItem
           secondaryKey={secondaryKey}
           displayKey={displayKey}
+          hideAvatar={hideAvatar}
           onSuggestionTap={onSuggestionTap}
           item={item}
           editorStyles={editorStyles}
         />
       ),
-      [secondaryKey, displayKey, onSuggestionTap, editorStyles],
+      [secondaryKey, displayKey, hideAvatar, onSuggestionTap, editorStyles],
     );
 
     if (!isTrackingStarted) {

@@ -112,6 +112,8 @@ export const formatMentionTextToApiFormat = (inputText, extractionKey, displayKe
 
 **`excludeExistingMentions: bool`** When true, users who are already mentioned in the current text are hidden from the suggestions list. Defaults to `false`, allowing the same user to be mentioned multiple times.
 
+**`hideAvatar: bool`** When true, hides the avatar space on the left side of each suggestion item. Defaults to `false`; when `false` and an item has no `avatar`, a fallback initial badge is shown.
+
 **`editorStyles: object`** Overriding styles for the editor's internal nodes:
 
 ```javascript

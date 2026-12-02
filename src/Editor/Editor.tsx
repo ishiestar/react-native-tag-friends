@@ -671,6 +671,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             <MentionList
                 displayKey={this.props.displayKey || 'username'}
                 secondaryKey={this.props.secondaryKey}
+                hideAvatar={this.props.hideAvatar}
                 loading={this.props.loading}
                 list={mentionListProps.list}
                 keyword={this.state.keyword}
