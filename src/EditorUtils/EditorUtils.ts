@@ -96,9 +96,12 @@ const EU = {
     map: Map<MentionKey, Record<string, string>>,
     cursorIndex: number,
   ): MentionKey | undefined => {
-    const keys = [...map.keys()];
-    const key = keys.filter(([a, b]) => EU.between(cursorIndex, a, b))[0];
-    return key;
+    for (const key of map.keys()) {
+      if (EU.between(cursorIndex, key[0], key[1])) {
+        return key;
+      }
+    }
+    return undefined;
   },
 
   addMenInSelection: (
