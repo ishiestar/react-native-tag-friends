@@ -48,10 +48,12 @@ The onChange() method will always receive two params:
 - `text` in the form `Hey @[username](id:1) this is good work`
 - `displayText` in the form `Hey @Full Name this is good work` (if you have specified `displayKey` to be "name").
 
-To format the text according to your api's needs, you can use the following code snippet:
+To format the text according to your api's needs, you can use `EU.findMentions` (or import `findMentions` directly for better tree-shaking):
 
 ```javascript
 import { EU } from 'react-native-mention-editor';
+// Or import named utilities directly:
+// import { findMentions, displayTextWithMentions, specialTagsEnum } from 'react-native-mention-editor';
 
 export const formatMentionTextToApiFormat = (inputText, extractionKey, displayKey) => {
   const retLines = inputText.split('\n');
@@ -141,7 +143,15 @@ import Editor, {
   MentionListRenderProps,
 } from 'react-native-mention-editor';
 
-import { EU, MentionUser, EditorStyles } from 'react-native-mention-editor';
+import {
+  EU,
+  findMentions,
+  displayTextWithMentions,
+  specialTagsEnum,
+  SpecialTag,
+  MentionUser,
+  EditorStyles,
+} from 'react-native-mention-editor';
 ```
 
 `MentionUser` is the shape each object in `list` must satisfy:
@@ -160,12 +170,17 @@ interface MentionUser {
 ### v2.0.0
 
 **Bug fixes**
-- Already-mentioned users can now be excluded from the suggestions list by passing `excludeExistingMentions={true}`. By default all users are always shown (allowing the same user to be mentioned multiple times).
 - Typing `@` after a newline now correctly opens the mentions list.
 - Backspacing characters while tracking a mention no longer closes the list prematurely — the list stays open until the `@` itself is deleted or a space/newline is typed.
 - The loading indicator in the mentions list now only shows when `loading={true}`. Previously it appeared whenever the filtered list was empty.
+- `EU.updateRemainingMentionsIndexes` now preserves mention order when earlier mentions shift.
+- `EU.displayTextWithMentions` no longer appends an extra trailing newline after the final line.
 
 **Other changes**
 - Converted to TypeScript. All props are now statically typed; runtime PropTypes validation has been removed in favour of compile-time checking.
-- `EU.findMentions` now requires `extractionKey` and `displayKey` as its second and third arguments. Update any direct calls to this utility (see the usage snippet above).
+- Already-mentioned users can now be excluded from the suggestions list by passing `excludeExistingMentions={true}`. By default all users are always shown (allowing the same user to be mentioned multiple times).
+- Avatars can now be hidden by passing `hideAvatar={true}`. By default all users with no avatar will show a fallback initials badge. 
+- Exported standalone utility functions (`findMentions`, `displayTextWithMentions`, `getMentionsWithInputText`, `updateRemainingMentionsIndexes`, `getSelectedMentionKeys`, `findMentionKeyInMap`, `addMenInSelection`, `moveCursorToMentionBoundry`, `isKeysAreSame`, `getLastKeyInMap`, `whenTrue`) and `specialTagsEnum` (plus `SpecialTag` type) directly from the package root; `EU` remains exported for backwards compatibility.
+- Removed unused helpers from `EU` (`getLastItemInMap`, `getLastValueInMap`, `sum`, `isEmpty`, `between`, and `diff`).
+- Updated the `EU.findMentions` usage snippet to match its `(val, extractionKey, displayKey)` signature.
 
