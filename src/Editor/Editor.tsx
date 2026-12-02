@@ -20,6 +20,9 @@ import MentionList from '../MentionList';
 
 export class Editor extends React.Component<EditorProps, EditorState> {
     mentionsMap: Map<MentionKey, Record<string, string>>;
+    // Synchronous mirror of state.inputText so duplicate onChangeText fires in
+    // the same batch don't read stale prevText and shift mentionsMap twice.
+    currentInputText: string;
     isTrackingStarted: boolean;
     previousChar: string;
     menIndex: number;
@@ -68,6 +71,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             scrollContentInset: { top: 0, bottom: 0, left: 0, right: 0 },
             placeholder: props.placeholder || 'Type something...',
         };
+        this.currentInputText = msg;
         this.isTrackingStarted = false;
         this.previousChar = ' ';
         this.menIndex = 0;
@@ -112,6 +116,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     componentDidUpdate(prevProps: EditorProps, prevState: EditorState) {
         // only update chart if the data has changed
         if (this.state.inputText !== '' && this.state.clearInput) {
+            this.currentInputText = '';
             this.setState({
                 inputText: '',
                 formattedText: '',
@@ -139,6 +144,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
                     this.sendMessageToFooter(result.newValue);
                 });
             }
+            this.currentInputText = msg;
             this.setState({ inputText: msg, formattedText: formattedMsg });
         }
 
@@ -218,8 +224,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     }
 
     /**
-     * Opens mentions list if user
-     * starts typing @ in the string anywhere.
+     * Opens mentions list if user starts typing @ in the string anywhere.
      * prevText is the text before the current edit, used to distinguish
      * insertion from deletion so we don't conflate missing characters
      * with whitespace and incorrectly stop tracking.
@@ -235,15 +240,18 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             inputText.lastIndexOf(' '),
             inputText.lastIndexOf('\n'),
         );
+        const lastAtIndex = inputText.lastIndexOf('@');
         if (
             inputText.includes('@') &&
             !this.state.isTrackingStarted &&
-            inputText.substring(inputText.lastIndexOf('@')) ===
+            // Do not re-open suggestions for an '@' that already belongs to a committed mention.
+            !EU.findMentionKeyInMap(this.mentionsMap, lastAtIndex) &&
+            inputText.substring(lastAtIndex) ===
             inputText.substring(lastSeparatorIndex + 1)
         ) {
-            this.startTracking(inputText.lastIndexOf('@'));
+            this.startTracking(lastAtIndex);
             this.updateSuggestions(
-                inputText.substring(inputText.lastIndexOf('@') + 1),
+                inputText.substring(lastAtIndex + 1),
             );
         }
 
@@ -295,19 +303,24 @@ export class Editor extends React.Component<EditorProps, EditorState> {
          * are any adjcent mentions text with the new one.
          */
         // const {inputText, menIndex} = this.state;
-        let initialStr = inputText.substring(0, menIndex).trim();
-        if (!EU.isEmpty(initialStr)) {
+        // Preserve preceding whitespace (including newlines) verbatim; only insert
+        // a space when text immediately precedes '@'.
+        let initialStr = inputText.substring(0, menIndex);
+        if (initialStr.length > 0 && !/\s$/.test(initialStr)) {
             initialStr = initialStr + ' ';
         }
         /**
          * remove the characters adjcent with @ sign
-         * and extract the remaining part
+         * and extract the remaining part, preserving leading newlines
          */
+        const afterAt = inputText.substring(menIndex + 1);
+        const wsIndex = afterAt.search(/\s/);
+        // Strip a single leading space (onSuggestionTap re-inserts ' '), but keep
+        // leading newlines intact so line breaks after a mention aren't collapsed.
         let remStr =
-            inputText
-                .substring(menIndex + 1)
-                .replace(/\s+/, '\x01')
-                .split('\x01')[1] || '';
+            wsIndex === -1
+                ? ''
+                : afterAt.substring(wsIndex).replace(/^ /, '');
 
         /**
          * check if there are any adjecent mentions
@@ -348,7 +361,9 @@ export class Editor extends React.Component<EditorProps, EditorState> {
 
         const username = `@${this.props.displayKey ? user[this.props.displayKey] : user.username
             }`;
-        const text = `${initialStr}${username} ${remStr}`;
+        // Avoid inserting a trailing space right before a newline in remStr.
+        const trailing = remStr.startsWith('\n') ? '' : ' ';
+        const text = `${initialStr}${username}${trailing}${remStr}`;
         //'@[__display__](__id__)' ///find this trigger parsing from react-mentions
 
         //set the mentions in the map.
@@ -356,7 +371,6 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         const menEndIndex = menStartIndex + (username.length - 1);
 
         this.mentionsMap.set([menStartIndex, menEndIndex], user as Record<string, string>);
-
         // update remaining mentions indexes
         let charAdded = Math.abs(text.length - inputText.length);
         this.updateMentionsMap(
@@ -368,6 +382,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             true,
         );
 
+        this.currentInputText = text;
         this.setState({
             inputText: text,
             formattedText: this.formatText(text),
@@ -417,8 +432,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             extractionKey = 'id';
         }
         this.mentionsMap.forEach((men, [start, end]) => {
-            const initialStr =
-                start === 1 ? '' : inputText.substring(lastIndex, start);
+            const initialStr = inputText.substring(lastIndex, start);
             lastIndex = end + 1;
             formattedText.push(initialStr);
             const formattedMention = this.formatMentionNode(
@@ -450,8 +464,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             extractionKey = 'id';
         }
         this.mentionsMap.forEach((men, [start, end]) => {
-            const initialStr =
-                start === 1 ? '' : inputText.substring(lastIndex, start);
+            const initialStr = inputText.substring(lastIndex, start);
             lastIndex = end + 1;
             formattedText = formattedText.concat(initialStr);
             formattedText = formattedText.concat(
@@ -475,8 +488,12 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     }
 
     onChange = (inputText: string, fromAtBtn?: boolean): void => {
+        // Ignore duplicate onChangeText events for the same text before setState commits.
+        if (!fromAtBtn && inputText === this.currentInputText) {
+            return;
+        }
         let text = inputText;
-        const prevText = this.state.inputText;
+        const prevText = this.currentInputText;
         let selection = { ...this.state.selection };
         if (fromAtBtn) {
             //update selection but don't set in state
@@ -567,6 +584,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             }
         }
 
+        this.currentInputText = text;
         this.setState({
             inputText: text,
             formattedText: this.formatText(text),

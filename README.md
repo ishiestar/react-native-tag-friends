@@ -1,6 +1,6 @@
 # react-native-mention-editor
 
-Based on the code in https://github.com/mrazadar/react-native-mentions-editor. Still a work in progress.
+Based on the code in https://github.com/mrazadar/react-native-mentions-editor.
 
 #### Improvements:
 
