@@ -1,25 +1,22 @@
-import React from 'react';
-import { Text, View, TouchableOpacity, StyleSheet, Image, StyleProp, ViewStyle, TextStyle } from 'react-native';
-import { MentionListItemProps, MentionUser } from '../types'
+import React, { useCallback } from 'react';
+import { Text, View, Pressable, Image } from 'react-native';
+import { MentionListItemProps } from '../types';
 import { mentionItemStyles as styles } from './styles';
 
-export class MentionListItem extends React.PureComponent<MentionListItemProps> {
-  onSuggestionTap = (user: MentionUser, _hidePanel?: boolean): void => {
-    this.props.onSuggestionTap(user);
-  };
+const MentionListItem: React.FC<MentionListItemProps> = React.memo(
+  ({ item: user, editorStyles, displayKey, secondaryKey, onSuggestionTap }) => {
+    const handlePress = useCallback(() => {
+      onSuggestionTap(user);
+    }, [onSuggestionTap, user]);
 
-  render() {
-    const {
-      item: user,
-      editorStyles,
-      displayKey,
-      secondaryKey,
-    } = this.props;
     return (
-      <TouchableOpacity
-        activeOpacity={0.8}
-        style={[styles.suggestionItem, editorStyles.mentionListItemWrapper]}
-        onPress={() => this.onSuggestionTap(user)}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.suggestionItem,
+          editorStyles.mentionListItemWrapper,
+          pressed && { opacity: 0.8 },
+        ]}
+        onPress={handlePress}>
         <Image
           style={[styles.wrapper, styles.thumbnailWrapper]}
           resizeMode="cover"
@@ -30,17 +27,14 @@ export class MentionListItem extends React.PureComponent<MentionListItemProps> {
             {user[displayKey]}
           </Text>
           {secondaryKey ? (
-            <Text
-              style={[editorStyles.mentionListItemUsername]}>
+            <Text style={[editorStyles.mentionListItemUsername]}>
               {user[secondaryKey]}
             </Text>
-          ) : (
-            <></>
-          )}
+          ) : null}
         </View>
-      </TouchableOpacity>
+      </Pressable>
     );
-  }
-}
+  },
+);
 
 export default MentionListItem;
