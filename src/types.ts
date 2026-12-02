@@ -99,6 +99,7 @@ export interface EditorState {
     triggerLocation: string;
     trigger: string;
     selection: SelectionRange;
+    forcedSelection?: SelectionRange;
     menIndex: number;
     showMentions: boolean;
     editorHeight: number;

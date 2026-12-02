@@ -23,6 +23,9 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     // Synchronous mirror of state.inputText so duplicate onChangeText fires in
     // the same batch don't read stale prevText and shift mentionsMap twice.
     currentInputText: string;
+    // Target selection during a one-shot cursor snap so stale pre-snap
+    // onSelectionChange events do not overwrite state.selection.
+    pendingForcedSelection: SelectionRange | null = null;
     isTrackingStarted: boolean;
     previousChar: string;
     menIndex: number;
@@ -32,25 +35,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     constructor(props: EditorProps) {
         super(props);
         this.mentionsMap = new Map();
-        let msg = '';
-        let formattedMsg: string | React.ReactNode[] = '';
-        let { initialValue, extractionKey, displayKey } = props;
-        if (!extractionKey) extractionKey = 'id';
-        if (!displayKey) displayKey = 'username';
-
-        if (initialValue && initialValue !== '') {
-            const result = EU.getMentionsWithInputText(
-                initialValue,
-                extractionKey,
-                displayKey,
-            ) as MentionsWithInputText;
-            this.mentionsMap = result.map;
-            msg = result.newValue;
-            formattedMsg = this.formatText(result.newValue);
-            setTimeout(() => {
-                this.sendMessageToFooter(result.newValue);
-            });
-        }
+        const { msg, formattedMsg } = this.hydrateInitialValue(props.initialValue);
         this.state = {
             clearInput: props.clearInput,
             inputText: msg,
@@ -59,7 +44,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             textInputHeight: '',
             isTrackingStarted: false,
             suggestionRowHeight: new Animated.Value(0),
-            triggerLocation: 'anywhere', //'new-words-only', //anywhere
+            triggerLocation: 'anywhere',
             trigger: '@',
             selection: {
                 start: 0,
@@ -75,6 +60,33 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         this.isTrackingStarted = false;
         this.previousChar = ' ';
         this.menIndex = 0;
+    }
+
+    /**
+     * Parses initialValue markup into display text, populates mentionsMap,
+     * and notifies the consumer's onChange callback.
+     */
+    hydrateInitialValue(initialValue?: string): {
+        msg: string;
+        formattedMsg: string | React.ReactNode[];
+    } {
+        if (!initialValue) {
+            return { msg: '', formattedMsg: '' };
+        }
+        const { extractionKey = 'id', displayKey = 'username' } = this.props;
+        const result = EU.getMentionsWithInputText(
+            initialValue,
+            extractionKey,
+            displayKey,
+        ) as MentionsWithInputText;
+        this.mentionsMap = result.map;
+        setTimeout(() => {
+            this.sendMessageToFooter(result.newValue);
+        });
+        return {
+            msg: result.newValue,
+            formattedMsg: this.formatText(result.newValue),
+        };
     }
 
     static getDerivedStateFromProps(
@@ -114,7 +126,6 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     }
 
     componentDidUpdate(prevProps: EditorProps, prevState: EditorState) {
-        // only update chart if the data has changed
         if (this.state.inputText !== '' && this.state.clearInput) {
             this.currentInputText = '';
             this.setState({
@@ -125,31 +136,14 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         }
         if (prevState.inputText === '' && this.props.initialValue) {
             this.mentionsMap = new Map();
-            let msg = '';
-            let formattedMsg: string | React.ReactNode[] = '';
-            let { initialValue, extractionKey, displayKey } = this.props;
-            if (!extractionKey) extractionKey = 'id';
-            if (!displayKey) displayKey = 'username';
-
-            if (initialValue && initialValue !== '') {
-                const result = EU.getMentionsWithInputText(
-                    initialValue,
-                    extractionKey,
-                    displayKey,
-                ) as MentionsWithInputText;
-                this.mentionsMap = result.map;
-                msg = result.newValue;
-                formattedMsg = this.formatText(result.newValue);
-                setTimeout(() => {
-                    this.sendMessageToFooter(result.newValue);
-                });
-            }
+            const { msg, formattedMsg } = this.hydrateInitialValue(
+                this.props.initialValue,
+            );
             this.currentInputText = msg;
             this.setState({ inputText: msg, formattedText: formattedMsg });
         }
 
         if (EU.whenTrue(this.props as unknown as Record<string, unknown>, prevProps as unknown as Record<string, unknown>, 'showMentions')) {
-            //don't need to close on false; user show select it.
             this.onChange(this.state.inputText, true);
         }
     }
@@ -175,7 +169,6 @@ export class Editor extends React.Component<EditorProps, EditorState> {
 
     stopTracking(): void {
         this.isTrackingStarted = false;
-        // this.closeSuggestionsPanel();
         this.setState({
             isTrackingStarted: false,
         });
@@ -302,7 +295,6 @@ export class Editor extends React.Component<EditorProps, EditorState> {
          * Also updates the remaining string if there
          * are any adjcent mentions text with the new one.
          */
-        // const {inputText, menIndex} = this.state;
         // Preserve preceding whitespace (including newlines) verbatim; only insert
         // a space when text immediately precedes '@'.
         let initialStr = inputText.substring(0, menIndex);
@@ -329,18 +321,21 @@ export class Editor extends React.Component<EditorProps, EditorState> {
          * @tim@nic
          * add nic back
          */
-        const adjMentIndexes = {
-            start: initialStr.length - 1,
-            end: inputText.length - remStr.length - 1,
-        };
-        const mentionKeys = EU.getSelectedMentionKeys(
-            this.mentionsMap,
-            adjMentIndexes,
-        );
-        mentionKeys.forEach(key => {
-            remStr = `@${this.mentionsMap.get(key)![this.props.displayKey || 'username']
-                } ${remStr}`;
-        });
+        // Only check the replaced @keyword span (after '@' up to the separator)
+        // for any adjacent mentions that were swallowed, avoiding initialStr and remStr.
+        const adjMentStart = menIndex + 1;
+        const adjMentEnd =
+            wsIndex === -1 ? inputText.length - 1 : menIndex + wsIndex;
+        if (adjMentEnd >= adjMentStart) {
+            const mentionKeys = EU.getSelectedMentionKeys(
+                this.mentionsMap,
+                { start: adjMentStart, end: adjMentEnd },
+            );
+            mentionKeys.forEach(key => {
+                remStr = `@${this.mentionsMap.get(key)![this.props.displayKey || 'username']
+                    } ${remStr}`;
+            });
+        }
         return {
             initialStr,
             remStr,
@@ -364,36 +359,81 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         // Avoid inserting a trailing space right before a newline in remStr.
         const trailing = remStr.startsWith('\n') ? '' : ' ';
         const text = `${initialStr}${username}${trailing}${remStr}`;
-        //'@[__display__](__id__)' ///find this trigger parsing from react-mentions
 
-        //set the mentions in the map.
+        // Shift any existing mentions that appear after the '@' trigger by the
+        // signed text length delta *before* inserting the new mention.
+        const indexDelta = text.length - inputText.length;
+        if (indexDelta !== 0) {
+            this.updateMentionsMap(
+                {
+                    start: menIndex + 1,
+                    end: inputText.length,
+                },
+                Math.abs(indexDelta),
+                indexDelta > 0,
+            );
+        }
+
+        // Insert the new mention and keep mentionsMap sorted by start index
+        // so formatters always traverse mentions in string order.
         const menStartIndex = initialStr.length;
         const menEndIndex = menStartIndex + (username.length - 1);
 
         this.mentionsMap.set([menStartIndex, menEndIndex], user as Record<string, string>);
-        // update remaining mentions indexes
-        let charAdded = Math.abs(text.length - inputText.length);
-        this.updateMentionsMap(
-            {
-                start: menEndIndex + 1,
-                end: text.length,
-            },
-            charAdded,
-            true,
+        this.mentionsMap = new Map(
+            [...this.mentionsMap.entries()].sort(([a], [b]) => a[0] - b[0]),
         );
 
-        this.currentInputText = text;
-        this.setState({
-            inputText: text,
-            formattedText: this.formatText(text),
-        });
+        const nextSelection = {
+            start: menEndIndex + 1 + trailing.length,
+            end: menEndIndex + 1 + trailing.length,
+        };
+        this.commitTextUpdate(text, nextSelection);
         this.stopTracking();
         this.sendMessageToFooter(text);
     };
 
+    /**
+     * Updates inputText/formattedText synchronously and, when snapping the cursor
+     * (after mention deletion or insertion), applies a one-shot forcedSelection
+     * prop before returning TextInput selection to uncontrolled mode.
+     */
+    commitTextUpdate(text: string, nextForcedSelection?: SelectionRange): void {
+        this.currentInputText = text;
+        const formattedText = this.formatText(text);
+        if (!nextForcedSelection) {
+            this.setState({ inputText: text, formattedText });
+            return;
+        }
+        this.pendingForcedSelection = nextForcedSelection;
+        this.setState(
+            {
+                inputText: text,
+                formattedText,
+                selection: nextForcedSelection,
+                forcedSelection: nextForcedSelection,
+            },
+            () => {
+                this.setState({ forcedSelection: undefined });
+                requestAnimationFrame(() => {
+                    this.pendingForcedSelection = null;
+                });
+            },
+        );
+    }
+
     handleSelectionChange = ({
         nativeEvent: { selection },
     }: NativeSyntheticEvent<TextInputSelectionChangeEventData>): void => {
+        // Ignore stale native selection events emitted before a forced cursor snap settles.
+        if (
+            this.pendingForcedSelection &&
+            (selection.start !== this.pendingForcedSelection.start ||
+                selection.end !== this.pendingForcedSelection.end)
+        ) {
+            return;
+        }
+        this.pendingForcedSelection = null;
         const prevSelc = this.state.selection;
         let newSelc = { ...selection };
         if (newSelc.start !== newSelc.end) {
@@ -413,6 +453,38 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         </Text>
     );
 
+    /**
+     * Traverses mentionsMap sorted by start index, interleaving plain text slices
+     * with formatted mention outputs and appending any trailing text once at the end.
+     */
+    mapMentionsInText<T>(
+        inputText: string,
+        renderMention: (
+            men: Record<string, string>,
+            key: MentionKey,
+            displayKey: string,
+            extractionKey: string,
+        ) => T,
+    ): Array<string | T> {
+        const parts: Array<string | T> = [];
+        let lastIndex = 0;
+        const { displayKey = 'username', extractionKey = 'id' } = this.props;
+        const sortedMentions = [...this.mentionsMap.entries()].sort(
+            ([a], [b]) => a[0] - b[0],
+        );
+        sortedMentions.forEach(([key, men]) => {
+            const [start] = key;
+            if (start < lastIndex) {
+                return;
+            }
+            parts.push(inputText.substring(lastIndex, start));
+            lastIndex = key[1] + 1;
+            parts.push(renderMention(men, key, displayKey, extractionKey));
+        });
+        parts.push(inputText.substring(lastIndex));
+        return parts;
+    }
+
     formatText(inputText: string): string | React.ReactNode[] {
         /**
          * Format the Mentions
@@ -422,68 +494,39 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         if (inputText === '' || !this.mentionsMap.size) {
             return inputText;
         }
-        const formattedText: React.ReactNode[] = [];
-        let lastIndex = 0;
-        let { displayKey, extractionKey } = this.props;
-        if (!displayKey) {
-            displayKey = 'username';
-        }
-        if (!extractionKey) {
-            extractionKey = 'id';
-        }
-        this.mentionsMap.forEach((men, [start, end]) => {
-            const initialStr = inputText.substring(lastIndex, start);
-            lastIndex = end + 1;
-            formattedText.push(initialStr);
-            const formattedMention = this.formatMentionNode(
-                `@${men[displayKey!]}`,
-                `${start}-${men[extractionKey!]}-${end}`,
-            );
-            formattedText.push(formattedMention);
-            if (
-                EU.isKeysAreSame(EU.getLastKeyInMap(this.mentionsMap), [start, end])
-            ) {
-                const lastStr = inputText.substring(lastIndex); //remaining string
-                formattedText.push(lastStr);
-            }
-        });
-        return formattedText;
+        return this.mapMentionsInText(
+            inputText,
+            (men, [start, end], displayKey, extractionKey) =>
+                this.formatMentionNode(
+                    `@${men[displayKey]}`,
+                    `${start}-${men[extractionKey]}-${end}`,
+                ),
+        );
     }
 
     formatTextWithMentions(inputText: string): string {
         if (inputText === '' || !this.mentionsMap.size) {
             return inputText;
         }
-        let formattedText = '';
-        let lastIndex = 0;
-        let { displayKey, extractionKey } = this.props;
-        if (!displayKey) {
-            displayKey = 'username';
-        }
-        if (!extractionKey) {
-            extractionKey = 'id';
-        }
-        this.mentionsMap.forEach((men, [start, end]) => {
-            const initialStr = inputText.substring(lastIndex, start);
-            lastIndex = end + 1;
-            formattedText = formattedText.concat(initialStr);
-            formattedText = formattedText.concat(
-                `@[${men[displayKey!]}](id:${men[extractionKey!]})`,
-            );
-            if (
-                EU.isKeysAreSame(EU.getLastKeyInMap(this.mentionsMap), [start, end])
-            ) {
-                const lastStr = inputText.substring(lastIndex); //remaining string
-                formattedText = formattedText.concat(lastStr);
-            }
-        });
-        return formattedText;
+        return this.mapMentionsInText(
+            inputText,
+            (men, _key, displayKey, extractionKey) =>
+                `@[${men[displayKey]}](id:${men[extractionKey]})`,
+        ).join('');
     }
 
     sendMessageToFooter(text: string): void {
         this.props.onChange({
             displayText: text,
             text: this.formatTextWithMentions(text),
+        });
+    }
+
+    /** Removes all mentions from mentionsMap whose bounds overlap the given range. */
+    deleteMentionsInRange(range: SelectionRange): void {
+        const mentionKeys = EU.getSelectedMentionKeys(this.mentionsMap, range);
+        mentionKeys.forEach(mentionKey => {
+            this.mentionsMap.delete(mentionKey);
         });
     }
 
@@ -501,6 +544,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             selection.start = selection.start + 1;
             selection.end = selection.end + 1;
         }
+        let nextForcedSelection: SelectionRange | undefined;
         if (text.length < prevText.length) {
             let charDeleted = Math.abs(text.length - prevText.length);
             const isCollapsedSelection = selection.start === selection.end;
@@ -525,34 +569,23 @@ export class Editor extends React.Component<EditorProps, EditorState> {
                     );
                     text = initial + text.substring(afterMentionIndex);
                     charDeleted = key[1] - key[0] + 1;
+                    // Snap the native cursor to the start of the deleted mention
+                    // instead of letting TextInput keep the stale post-mention offset.
+                    nextForcedSelection = { start: key[0], end: key[0] };
                 } else if (charDeleted > 1) {
                     // Collapsed multi-char deletion (e.g. autocorrect/word delete)
                     // may overlap a mention earlier in the deleted span.
-                    const deletedRange = {
+                    this.deleteMentionsInRange({
                         start: Math.max(0, selection.start - charDeleted),
                         end: deletedEndIndex,
-                    };
-                    const mentionKeys = EU.getSelectedMentionKeys(
-                        this.mentionsMap,
-                        deletedRange,
-                    );
-                    mentionKeys.forEach(mentionKey => {
-                        this.mentionsMap.delete(mentionKey);
                     });
                 }
             } else {
                 // Multi-char range selection deleted: selection.end is exclusive,
                 // so subtract 1 to avoid matching a mention starting at selection.end.
-                const totalSelection = {
+                this.deleteMentionsInRange({
                     start: selection.start,
                     end: Math.max(selection.start, selection.end - 1),
-                };
-                const mentionKeys = EU.getSelectedMentionKeys(
-                    this.mentionsMap,
-                    totalSelection,
-                );
-                mentionKeys.forEach(key => {
-                    this.mentionsMap.delete(key);
                 });
             }
             /**
@@ -595,12 +628,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
             }
         }
 
-        this.currentInputText = text;
-        this.setState({
-            inputText: text,
-            formattedText: this.formatText(text),
-            // selection,
-        });
+        this.commitTextUpdate(text, nextForcedSelection);
         this.checkForMention(text, selection, prevText);
 
         this.sendMessageToFooter(text);
@@ -613,9 +641,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
          * the size of text in the input.
          */
         if (evt) {
-            // const iosTextHeight = 20.5
             const androidTextHeight = 20.5;
-            // const textHeight = Platform.OS === 'ios' ? iosTextHeight : androidTextHeight
 
             const height =
                 Platform.OS === 'ios'
@@ -662,6 +688,7 @@ export class Editor extends React.Component<EditorProps, EditorState> {
                         autoFocus={this.props.autoFocus}
                         numberOfLines={100}
                         value={this.state.inputText}
+                        selection={this.state.forcedSelection}
                         onBlur={this.props.toggleEditor}
                         onChangeText={this.onChange}
                         selectionColor={'#000'}
