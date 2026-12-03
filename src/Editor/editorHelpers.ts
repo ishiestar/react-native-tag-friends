@@ -1,6 +1,10 @@
 import { EU } from '../EditorUtils';
 import { MentionKey, MentionUser, SelectionRange } from '../types';
 
+export const DEFAULT_TRIGGER = '@';
+export const DEFAULT_TRIGGER_LOCATION = 'anywhere';
+export const INITIAL_EDITOR_HEIGHT = 72;
+
 export type MentionsMap = Map<MentionKey, Record<string, string>>;
 
 interface ExtractStringsParams {
@@ -36,6 +40,32 @@ interface FilterUsersParams {
   mentionsMap: MentionsMap;
   extractionKey: string;
   excludeExistingMentions?: boolean;
+}
+
+interface DeleteMentionsParams {
+  mentionsMap: MentionsMap;
+  range: SelectionRange;
+}
+
+interface ApplyCollapsedDeletionParams {
+  text: string;
+  charDeleted: number;
+  selection: SelectionRange;
+  mentionsMap: MentionsMap;
+}
+
+interface ApplyDeletionParams {
+  initialText: string;
+  prevText: string;
+  selection: SelectionRange;
+  mentionsMap: MentionsMap;
+}
+
+interface ApplyInsertionParams {
+  text: string;
+  prevText: string;
+  selection: SelectionRange;
+  mentionsMap: MentionsMap;
 }
 
 const prependAdjacentMentions = (
@@ -223,4 +253,120 @@ export const calculateEditorHeight = (
   const height =
     platformOS === 'ios' ? contentHeight : contentHeight - androidTextHeight;
   return 40 + height;
+};
+
+const deleteMentionsInRange = ({
+  mentionsMap,
+  range,
+}: DeleteMentionsParams): void => {
+  const mentionKeys = EU.getSelectedMentionKeys(mentionsMap, range);
+  mentionKeys.forEach(mentionKey => {
+    mentionsMap.delete(mentionKey);
+  });
+};
+
+const applyCollapsedDeletion = ({
+  text,
+  charDeleted,
+  selection,
+  mentionsMap,
+}: ApplyCollapsedDeletionParams): {
+  text: string;
+  charDeleted: number;
+  nextForcedSelection?: SelectionRange;
+} => {
+  // onChangeText fires before onSelectionChange, so deleted char(s) sit before selection.start.
+  const deletedEndIndex = Math.max(0, selection.start - 1);
+  const key = EU.findMentionKeyInMap(mentionsMap, deletedEndIndex);
+  if (key?.length) {
+    mentionsMap.delete(key);
+    const afterMentionIndex = Math.max(key[0], key[1] + 1 - charDeleted);
+    return {
+      text: text.substring(0, key[0]) + text.substring(afterMentionIndex),
+      charDeleted: key[1] - key[0] + 1,
+      nextForcedSelection: { start: key[0], end: key[0] },
+    };
+  }
+  if (charDeleted > 1) {
+    deleteMentionsInRange({
+      mentionsMap,
+      range: {
+        start: Math.max(0, selection.start - charDeleted),
+        end: deletedEndIndex,
+      },
+    });
+  }
+  return { text, charDeleted };
+};
+
+/**
+ * Deletes any mention affected by a backspace or range selection and shifts later mentions.
+ */
+export const applyDeletion = ({
+  initialText,
+  prevText,
+  selection,
+  mentionsMap,
+}: ApplyDeletionParams): {
+  text: string;
+  nextMap: MentionsMap;
+  nextForcedSelection?: SelectionRange;
+} => {
+  const workingMap = new Map(mentionsMap);
+  let text = initialText;
+  let charDeleted = Math.abs(text.length - prevText.length);
+  let nextForcedSelection: SelectionRange | undefined;
+
+  if (selection.start !== selection.end) {
+    // Range selection.end is exclusive; subtract 1 to avoid matching an adjacent mention.
+    deleteMentionsInRange({
+      mentionsMap: workingMap,
+      range: {
+        start: selection.start,
+        end: Math.max(selection.start, selection.end - 1),
+      },
+    });
+  } else {
+    ({ text, charDeleted, nextForcedSelection } = applyCollapsedDeletion({
+      text,
+      charDeleted,
+      selection,
+      mentionsMap: workingMap,
+    }));
+  }
+
+  const nextMap = EU.updateRemainingMentionsIndexes(
+    workingMap,
+    { start: selection.end, end: prevText.length },
+    charDeleted,
+    false,
+  );
+
+  return { text, nextMap, nextForcedSelection };
+};
+
+/**
+ * Shifts mentions after an insertion and removes any mention edited in place.
+ */
+export const applyInsertion = ({
+  text,
+  prevText,
+  selection,
+  mentionsMap,
+}: ApplyInsertionParams): MentionsMap => {
+  const charAdded = Math.abs(text.length - prevText.length);
+  const nextMap = EU.updateRemainingMentionsIndexes(
+    mentionsMap,
+    { start: selection.end, end: text.length },
+    charAdded,
+    true,
+  );
+  if (selection.start !== selection.end) {
+    return nextMap;
+  }
+  const key = EU.findMentionKeyInMap(nextMap, selection.start - 1);
+  if (key?.length) {
+    nextMap.delete(key);
+  }
+  return nextMap;
 };
