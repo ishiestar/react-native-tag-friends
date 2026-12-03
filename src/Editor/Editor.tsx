@@ -17,6 +17,13 @@ import { EditorProps, EditorState, MentionKey, MentionListRenderProps, MentionsW
 import { EU } from '../EditorUtils';
 import styles from './EditorStyles';
 import MentionList from '../MentionList';
+import {
+    buildMentionsTextUpdate,
+    calculateEditorHeight,
+    filterUnmentionedUsers,
+    identifyTrackingKeyword,
+    mapMentionsInText,
+} from './editorHelpers';
 
 export class Editor extends React.Component<EditorProps, EditorState> {
     mentionsMap: Map<MentionKey, Record<string, string>>;
@@ -188,29 +195,14 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     }
 
     identifyKeyword(inputText: string): void {
-        /**
-         * filter the mentions list
-         * according to what user type with
-         * @ char e.g. @billroy
-         */
         if (this.isTrackingStarted) {
-            let pattern: RegExp;
-            if (this.state.triggerLocation === 'new-word-only') {
-                pattern = new RegExp(
-                    `\\B${this.state.trigger}[a-z0-9_-]+|\\B${this.state.trigger}`,
-                    'gi',
-                );
-            } else {
-                //anywhere
-                pattern = new RegExp(
-                    `\\${this.state.trigger}[a-z0-9_-]+|\\${this.state.trigger}`,
-                    'i',
-                );
-            }
-            const str = inputText.substring(this.menIndex);
-            const keywordArray = str.match(pattern);
-            if (keywordArray && !!keywordArray.length) {
-                const lastKeyword = keywordArray[keywordArray.length - 1];
+            const lastKeyword = identifyTrackingKeyword({
+                inputText,
+                menIndex: this.menIndex,
+                trigger: this.state.trigger,
+                triggerLocation: this.state.triggerLocation,
+            });
+            if (lastKeyword !== null) {
                 this.updateSuggestions(lastKeyword);
             }
         }
@@ -284,110 +276,17 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         this.identifyKeyword(inputText);
     }
 
-    getInitialAndRemainingStrings(
-        inputText: string,
-        menIndex: number,
-    ): { initialStr: string; remStr: string } {
-        /**
-         * extractInitialAndRemainingStrings
-         * this function extract the initialStr and remainingStr
-         * at the point of new Mention string.
-         * Also updates the remaining string if there
-         * are any adjcent mentions text with the new one.
-         */
-        // Preserve preceding whitespace (including newlines) verbatim; only insert
-        // a space when text immediately precedes '@'.
-        let initialStr = inputText.substring(0, menIndex);
-        if (initialStr.length > 0 && !/\s$/.test(initialStr)) {
-            initialStr = initialStr + ' ';
-        }
-        /**
-         * remove the characters adjcent with @ sign
-         * and extract the remaining part, preserving leading newlines
-         */
-        const afterAt = inputText.substring(menIndex + 1);
-        const wsIndex = afterAt.search(/\s/);
-        // Strip a single leading space (onSuggestionTap re-inserts ' '), but keep
-        // leading newlines intact so line breaks after a mention aren't collapsed.
-        let remStr =
-            wsIndex === -1
-                ? ''
-                : afterAt.substring(wsIndex).replace(/^ /, '');
-
-        /**
-         * check if there are any adjecent mentions
-         * subtracted in current selection.
-         * add the adjcent mentions
-         * @tim@nic
-         * add nic back
-         */
-        // Only check the replaced @keyword span (after '@' up to the separator)
-        // for any adjacent mentions that were swallowed, avoiding initialStr and remStr.
-        const adjMentStart = menIndex + 1;
-        const adjMentEnd =
-            wsIndex === -1 ? inputText.length - 1 : menIndex + wsIndex;
-        if (adjMentEnd >= adjMentStart) {
-            const mentionKeys = EU.getSelectedMentionKeys(
-                this.mentionsMap,
-                { start: adjMentStart, end: adjMentEnd },
-            );
-            mentionKeys.forEach(key => {
-                remStr = `@${this.mentionsMap.get(key)![this.props.displayKey || 'username']
-                    } ${remStr}`;
-            });
-        }
-        return {
-            initialStr,
-            remStr,
-        };
-    }
-
     onSuggestionTap = (user: MentionUser): void => {
-        /**
-         * When user select a mention.
-         * Add a mention in the string.
-         * Also add a mention in the map
-         */
         const { inputText, menIndex } = this.state;
-        const { initialStr, remStr } = this.getInitialAndRemainingStrings(
+        const displayKey = this.props.displayKey || 'username';
+        const { text, nextMap, nextSelection } = buildMentionsTextUpdate({
+            user,
             inputText,
             menIndex,
-        );
-
-        const username = `@${this.props.displayKey ? user[this.props.displayKey] : user.username
-            }`;
-        // Avoid inserting a trailing space right before a newline in remStr.
-        const trailing = remStr.startsWith('\n') ? '' : ' ';
-        const text = `${initialStr}${username}${trailing}${remStr}`;
-
-        // Shift any existing mentions that appear after the '@' trigger by the
-        // signed text length delta *before* inserting the new mention.
-        const indexDelta = text.length - inputText.length;
-        if (indexDelta !== 0) {
-            this.updateMentionsMap(
-                {
-                    start: menIndex + 1,
-                    end: inputText.length,
-                },
-                Math.abs(indexDelta),
-                indexDelta > 0,
-            );
-        }
-
-        // Insert the new mention and keep mentionsMap sorted by start index
-        // so formatters always traverse mentions in string order.
-        const menStartIndex = initialStr.length;
-        const menEndIndex = menStartIndex + (username.length - 1);
-
-        this.mentionsMap.set([menStartIndex, menEndIndex], user as Record<string, string>);
-        this.mentionsMap = new Map(
-            [...this.mentionsMap.entries()].sort(([a], [b]) => a[0] - b[0]),
-        );
-
-        const nextSelection = {
-            start: menEndIndex + 1 + trailing.length,
-            end: menEndIndex + 1 + trailing.length,
-        };
+            mentionsMap: this.mentionsMap,
+            displayKey,
+        });
+        this.mentionsMap = nextMap;
         this.commitTextUpdate(text, nextSelection);
         this.stopTracking();
         this.sendMessageToFooter(text);
@@ -453,66 +352,33 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         </Text>
     );
 
-    /**
-     * Traverses mentionsMap sorted by start index, interleaving plain text slices
-     * with formatted mention outputs and appending any trailing text once at the end.
-     */
-    mapMentionsInText<T>(
-        inputText: string,
-        renderMention: (
-            men: Record<string, string>,
-            key: MentionKey,
-            displayKey: string,
-            extractionKey: string,
-        ) => T,
-    ): Array<string | T> {
-        const parts: Array<string | T> = [];
-        let lastIndex = 0;
-        const { displayKey = 'username', extractionKey = 'id' } = this.props;
-        const sortedMentions = [...this.mentionsMap.entries()].sort(
-            ([a], [b]) => a[0] - b[0],
-        );
-        sortedMentions.forEach(([key, men]) => {
-            const [start] = key;
-            if (start < lastIndex) {
-                return;
-            }
-            parts.push(inputText.substring(lastIndex, start));
-            lastIndex = key[1] + 1;
-            parts.push(renderMention(men, key, displayKey, extractionKey));
-        });
-        parts.push(inputText.substring(lastIndex));
-        return parts;
-    }
-
     formatText(inputText: string): string | React.ReactNode[] {
-        /**
-         * Format the Mentions
-         * and display them with
-         * the different styles
-         */
         if (inputText === '' || !this.mentionsMap.size) {
             return inputText;
         }
-        return this.mapMentionsInText(
+        const { displayKey = 'username', extractionKey = 'id' } = this.props;
+        return mapMentionsInText({
             inputText,
-            (men, [start, end], displayKey, extractionKey) =>
+            mentionsMap: this.mentionsMap,
+            renderMention: (men, [start, end]) =>
                 this.formatMentionNode(
                     `@${men[displayKey]}`,
                     `${start}-${men[extractionKey]}-${end}`,
                 ),
-        );
+        });
     }
 
     formatTextWithMentions(inputText: string): string {
         if (inputText === '' || !this.mentionsMap.size) {
             return inputText;
         }
-        return this.mapMentionsInText(
+        const { displayKey = 'username', extractionKey = 'id' } = this.props;
+        return mapMentionsInText({
             inputText,
-            (men, _key, displayKey, extractionKey) =>
+            mentionsMap: this.mentionsMap,
+            renderMention: men =>
                 `@[${men[displayKey]}](id:${men[extractionKey]})`,
-        ).join('');
+        }).join('');
     }
 
     sendMessageToFooter(text: string): void {
@@ -635,22 +501,12 @@ export class Editor extends React.Component<EditorProps, EditorState> {
     };
 
     onContentSizeChange = (evt: { nativeEvent: { contentSize: { height: number; width: number } } }): void => {
-        /**
-         * this function will dynamically
-         * calculate editor height w.r.t
-         * the size of text in the input.
-         */
         if (evt) {
-            const androidTextHeight = 20.5;
-
-            const height =
-                Platform.OS === 'ios'
-                    ? evt.nativeEvent.contentSize.height
-                    : evt.nativeEvent.contentSize.height - androidTextHeight;
-            let editorHeight = 40;
-            editorHeight = editorHeight + height;
             this.setState({
-                editorHeight,
+                editorHeight: calculateEditorHeight(
+                    evt.nativeEvent.contentSize.height,
+                    Platform.OS,
+                ),
             });
         }
     };
@@ -728,13 +584,12 @@ export class Editor extends React.Component<EditorProps, EditorState> {
         }
 
         const extractionKey = props.extractionKey || 'id';
-        const mentionedIds = new Set(
-            Array.from(this.mentionsMap.values()).map(u => u[extractionKey]),
-        );
-        const unmentionedList =
-            props.excludeExistingMentions
-                ? props.list.filter(user => !mentionedIds.has(user[extractionKey] ?? ''))
-                : props.list;
+        const unmentionedList = filterUnmentionedUsers({
+            list: props.list,
+            mentionsMap: this.mentionsMap,
+            extractionKey,
+            excludeExistingMentions: props.excludeExistingMentions,
+        });
 
         const mentionListProps: MentionListRenderProps = {
             list: unmentionedList,

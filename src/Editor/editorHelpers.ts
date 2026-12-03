@@ -1,0 +1,226 @@
+import { EU } from '../EditorUtils';
+import { MentionKey, MentionUser, SelectionRange } from '../types';
+
+export type MentionsMap = Map<MentionKey, Record<string, string>>;
+
+interface ExtractStringsParams {
+  inputText: string;
+  menIndex: number;
+  mentionsMap: MentionsMap;
+  displayKey: string;
+}
+
+interface MapMentionsParams<T> {
+  inputText: string;
+  mentionsMap: MentionsMap;
+  renderMention: (men: Record<string, string>, key: MentionKey) => T;
+}
+
+interface BuildMentionsUpdateParams {
+  user: MentionUser;
+  inputText: string;
+  menIndex: number;
+  mentionsMap: MentionsMap;
+  displayKey: string;
+}
+
+interface IdentifyKeywordParams {
+  inputText: string;
+  menIndex: number;
+  trigger: string;
+  triggerLocation: string;
+}
+
+interface FilterUsersParams {
+  list: MentionUser[];
+  mentionsMap: MentionsMap;
+  extractionKey: string;
+  excludeExistingMentions?: boolean;
+}
+
+const prependAdjacentMentions = (
+  mentionsMap: MentionsMap,
+  range: SelectionRange,
+  displayKey: string,
+  remStr: string,
+): string => {
+  if (range.end < range.start) {
+    return remStr;
+  }
+  const mentionKeys = EU.getSelectedMentionKeys(mentionsMap, range);
+  return mentionKeys.reduceRight(
+    (acc, key) => `@${mentionsMap.get(key)![displayKey]} ${acc}`,
+    remStr,
+  );
+};
+
+/**
+ * Extracts text before and after the active `@keyword`, preserving preceding
+ * whitespace/newlines and recovering any adjacent mentions swallowed by the keyword span.
+ */
+export const extractInitialAndRemainingStrings = ({
+  inputText,
+  menIndex,
+  mentionsMap,
+  displayKey,
+}: ExtractStringsParams): { initialStr: string; remStr: string } => {
+  const rawInitial = inputText.substring(0, menIndex);
+  const initialStr =
+    rawInitial.length > 0 && !/\s$/.test(rawInitial)
+      ? `${rawInitial} `
+      : rawInitial;
+
+  const afterAt = inputText.substring(menIndex + 1);
+  const wsIndex = afterAt.search(/\s/);
+  // Strip a single leading space (onSuggestionTap re-inserts ' '), while keeping
+  // leading newlines intact so line breaks after a mention aren't collapsed.
+  const baseRemStr =
+    wsIndex === -1 ? '' : afterAt.substring(wsIndex).replace(/^ /, '');
+
+  // Only check the replaced @keyword span (after '@' up to the separator)
+  // for any adjacent mentions that were swallowed, avoiding initialStr and remStr.
+  const remStr = prependAdjacentMentions(
+    mentionsMap,
+    {
+      start: menIndex + 1,
+      end: wsIndex === -1 ? inputText.length - 1 : menIndex + wsIndex,
+    },
+    displayKey,
+    baseRemStr,
+  );
+
+  return { initialStr, remStr };
+};
+
+/**
+ * Traverses `mentionsMap` sorted by start index, interleaving plain text slices
+ * with formatted mention outputs and appending trailing text once at the end.
+ */
+export const mapMentionsInText = <T>({
+  inputText,
+  mentionsMap,
+  renderMention,
+}: MapMentionsParams<T>): Array<string | T> => {
+  const parts: Array<string | T> = [];
+  let lastIndex = 0;
+  const sortedMentions = [...mentionsMap.entries()].sort(
+    ([a], [b]) => a[0] - b[0],
+  );
+  sortedMentions.forEach(([key, men]) => {
+    const [start, end] = key;
+    if (start < lastIndex) {
+      return;
+    }
+    parts.push(inputText.substring(lastIndex, start));
+    lastIndex = end + 1;
+    parts.push(renderMention(men, key));
+  });
+  parts.push(inputText.substring(lastIndex));
+  return parts;
+};
+
+/**
+ * Builds the updated display text, shifted & sorted mentionsMap, and cursor
+ * position after selecting a mention suggestion.
+ */
+export const buildMentionsTextUpdate = ({
+  user,
+  inputText,
+  menIndex,
+  mentionsMap,
+  displayKey,
+}: BuildMentionsUpdateParams): {
+  text: string;
+  nextMap: MentionsMap;
+  nextSelection: SelectionRange;
+} => {
+  const { initialStr, remStr } = extractInitialAndRemainingStrings({
+    inputText,
+    menIndex,
+    mentionsMap,
+    displayKey,
+  });
+
+  const username = `@${user[displayKey]}`;
+  const trailing = remStr.startsWith('\n') ? '' : ' ';
+  const text = `${initialStr}${username}${trailing}${remStr}`;
+
+  // Shift any existing mentions that appear after the '@' trigger by the
+  // signed text length delta *before* inserting the new mention.
+  const indexDelta = text.length - inputText.length;
+  const shiftedMap =
+    indexDelta !== 0
+      ? EU.updateRemainingMentionsIndexes(
+          mentionsMap,
+          { start: menIndex + 1, end: inputText.length },
+          Math.abs(indexDelta),
+          indexDelta > 0,
+        )
+      : new Map(mentionsMap);
+
+  const menStartIndex = initialStr.length;
+  const menEndIndex = menStartIndex + (username.length - 1);
+  shiftedMap.set([menStartIndex, menEndIndex], user as Record<string, string>);
+
+  const nextMap = new Map(
+    [...shiftedMap.entries()].sort(([a], [b]) => a[0] - b[0]),
+  );
+
+  const cursorOffset = menEndIndex + 1 + trailing.length;
+  return {
+    text,
+    nextMap,
+    nextSelection: { start: cursorOffset, end: cursorOffset },
+  };
+};
+
+/**
+ * Extracts the active `@keyword` substring starting at `menIndex`, or null if no match.
+ */
+export const identifyTrackingKeyword = ({
+  inputText,
+  menIndex,
+  trigger,
+  triggerLocation,
+}: IdentifyKeywordParams): string | null => {
+  const pattern =
+    triggerLocation === 'new-word-only'
+      ? new RegExp(`\\B${trigger}[a-z0-9_-]+|\\B${trigger}`, 'gi')
+      : new RegExp(`\\${trigger}[a-z0-9_-]+|\\${trigger}`, 'i');
+  const keywordArray = inputText.substring(menIndex).match(pattern);
+  if (keywordArray && keywordArray.length > 0) {
+    return keywordArray[keywordArray.length - 1];
+  }
+  return null;
+};
+
+/**
+ * Excludes users already present in `mentionsMap` when `excludeExistingMentions` is enabled.
+ */
+export const filterUnmentionedUsers = ({
+  list,
+  mentionsMap,
+  extractionKey,
+  excludeExistingMentions,
+}: FilterUsersParams): MentionUser[] => {
+  if (!excludeExistingMentions) {
+    return list;
+  }
+  const mentionedIds = new Set(
+    Array.from(mentionsMap.values()).map(u => u[extractionKey]),
+  );
+  return list.filter(user => !mentionedIds.has(user[extractionKey] ?? ''));
+};
+
+/**
+ * Calculates dynamic editor container height from TextInput content height.
+ */
+export const calculateEditorHeight = (
+  contentHeight: number,
+  platformOS: string,
+): number => {
+  const androidTextHeight = 20.5;
+  const height =
+    platformOS === 'ios' ? contentHeight : contentHeight - androidTextHeight;
+  return 40 + height;
+};
