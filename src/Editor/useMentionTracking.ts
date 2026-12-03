@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { findMentionKeyInMap } from '../EditorUtils';
-import { SelectionRange } from '../types';
+import { MentionsMap, SelectionRange, TriggerLocation } from '../types';
 import {
   DEFAULT_TRIGGER,
   DEFAULT_TRIGGER_LOCATION,
   identifyTrackingKeyword,
-  MentionsMap,
 } from './editorHelpers';
 
 interface UseMentionTrackingParams {
   onHideMentions: () => void;
   trigger?: string;
-  triggerLocation?: string;
+  triggerLocation?: TriggerLocation;
 }
 
 interface CheckForMentionParams {
@@ -33,7 +32,7 @@ interface UpdateTrackingParams {
   selection: SelectionRange;
   isInsertion: boolean;
   trigger: string;
-  triggerLocation: string;
+  triggerLocation: TriggerLocation;
   trackingState: TrackingState;
   startTracking: (menIndex: number) => void;
   stopTracking: () => void;
@@ -144,7 +143,6 @@ const useMentionTracking = ({
           inputText.substring(lastSeparatorIndex + 1)
       ) {
         startTracking(lastTriggerIndex);
-        setKeyword(inputText.substring(lastTriggerIndex + 1));
       }
 
       updateTrackingForEdit({

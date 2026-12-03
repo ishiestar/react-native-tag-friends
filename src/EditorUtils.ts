@@ -1,5 +1,11 @@
 import React from 'react';
-import { MentionData, MentionKey, MentionsWithInputText, SelectionRange } from './types';
+import {
+  MentionData,
+  MentionKey,
+  MentionsMap,
+  MentionsWithInputText,
+  SelectionRange,
+} from './types';
 
 export const specialTagsEnum = {
   mention: 'mention',
@@ -96,7 +102,7 @@ export const displayTextWithMentions = (
 };
 
 export const getSelectedMentionKeys = (
-  map: Map<MentionKey, Record<string, string>>,
+  map: MentionsMap,
   { start, end }: SelectionRange,
 ): MentionKey[] => {
   const keys: MentionKey[] = [];
@@ -109,15 +115,15 @@ export const getSelectedMentionKeys = (
 };
 
 export const updateRemainingMentionsIndexes = (
-  map: Map<MentionKey, Record<string, string>>,
+  map: MentionsMap,
   { start, end }: SelectionRange,
   shiftAmount: number,
   shouldAdd: boolean,
-): Map<MentionKey, Record<string, string>> => {
+): MentionsMap => {
   const selectedKeys = new Set(getSelectedMentionKeys(map, { start, end }));
   // Rebuild the map in its original iteration order so shifting an earlier
   // mention never moves it behind later mentions.
-  const newMap = new Map<MentionKey, Record<string, string>>();
+  const newMap: MentionsMap = new Map();
   map.forEach((value, key) => {
     if (selectedKeys.has(key)) {
       const newKey: MentionKey = shouldAdd
@@ -132,7 +138,7 @@ export const updateRemainingMentionsIndexes = (
 };
 
 export const findMentionKeyInMap = (
-  map: Map<MentionKey, Record<string, string>>,
+  map: MentionsMap,
   cursorIndex: number,
 ): MentionKey | undefined => {
   for (const key of map.keys()) {
@@ -150,7 +156,7 @@ export const findMentionKeyInMap = (
 export const addMenInSelection = (
   selection: SelectionRange,
   prevSelc: SelectionRange,
-  mentions: Map<MentionKey, Record<string, string>>,
+  mentions: MentionsMap,
 ): SelectionRange => {
   const sel = { ...selection };
   mentions.forEach((_value, [menStart, menEnd]) => {
@@ -181,7 +187,7 @@ export const addMenInSelection = (
 export const moveCursorToMentionBoundry = (
   selection: SelectionRange,
   prevSelc: SelectionRange,
-  mentions: Map<MentionKey, Record<string, string>>,
+  mentions: MentionsMap,
   isTrackingStarted: boolean,
 ): SelectionRange => {
   const sel = { ...selection };
@@ -214,7 +220,7 @@ export const getMentionsWithInputText = (
   extractionKey: string,
   displayKey: string,
 ): MentionsWithInputText | null => {
-  const map = new Map<MentionKey, Record<string, string>>();
+  const map: MentionsMap = new Map();
   let newValue = '';
 
   if (inputText === '') {

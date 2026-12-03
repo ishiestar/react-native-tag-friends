@@ -3,13 +3,17 @@ import {
   getSelectedMentionKeys,
   updateRemainingMentionsIndexes,
 } from '../EditorUtils';
-import { MentionKey, MentionUser, SelectionRange } from '../types';
+import {
+  MentionKey,
+  MentionsMap,
+  MentionUser,
+  SelectionRange,
+  TriggerLocation,
+} from '../types';
 
 export const DEFAULT_TRIGGER = '@';
-export const DEFAULT_TRIGGER_LOCATION = 'anywhere';
+export const DEFAULT_TRIGGER_LOCATION: TriggerLocation = 'anywhere';
 export const INITIAL_EDITOR_HEIGHT = 72;
-
-export type MentionsMap = Map<MentionKey, Record<string, string>>;
 
 interface ExtractStringsParams {
   inputText: string;
@@ -36,7 +40,7 @@ interface IdentifyKeywordParams {
   inputText: string;
   menIndex: number;
   trigger: string;
-  triggerLocation: string;
+  triggerLocation: TriggerLocation;
 }
 
 interface FilterUsersParams {
@@ -208,6 +212,9 @@ export const buildMentionsTextUpdate = ({
   };
 };
 
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
  * Extracts the active `@keyword` substring starting at `menIndex`, or null if no match.
  */
@@ -217,15 +224,20 @@ export const identifyTrackingKeyword = ({
   trigger,
   triggerLocation,
 }: IdentifyKeywordParams): string | null => {
-  const pattern =
-    triggerLocation === 'new-word-only'
-      ? new RegExp(`\\B${trigger}[a-z0-9_-]+|\\B${trigger}`, 'gi')
-      : new RegExp(`\\${trigger}[a-z0-9_-]+|\\${trigger}`, 'i');
-  const keywordArray = inputText.substring(menIndex).match(pattern);
-  if (keywordArray && keywordArray.length > 0) {
-    return keywordArray[keywordArray.length - 1];
+  const escapedTrigger = escapeRegExp(trigger);
+  const substring = inputText.substring(menIndex);
+
+  if (triggerLocation === 'new-word-only') {
+    const match = substring.match(
+      new RegExp(`(?:^|\\s)(${escapedTrigger}[^\\s${escapedTrigger}]*)`),
+    );
+    return match?.[1] ?? null;
   }
-  return null;
+
+  const match = substring.match(
+    new RegExp(`${escapedTrigger}[^\\s${escapedTrigger}]*`),
+  );
+  return match?.[0] ?? null;
 };
 
 /**

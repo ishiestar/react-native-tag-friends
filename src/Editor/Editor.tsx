@@ -15,6 +15,7 @@ import MentionList from '../MentionList';
 import {
   EditorProps,
   MentionListRenderProps,
+  MentionsMap,
   MentionUser,
   SelectionRange,
 } from '../types';
@@ -28,7 +29,6 @@ import {
   filterUnmentionedUsers,
   INITIAL_EDITOR_HEIGHT,
   mapMentionsInText,
-  MentionsMap,
 } from './editorHelpers';
 import styles from './EditorStyles';
 import useForcedSelection from './useForcedSelection';

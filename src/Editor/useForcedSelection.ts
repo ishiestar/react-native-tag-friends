@@ -4,8 +4,7 @@ import {
   TextInputSelectionChangeEventData,
 } from 'react-native';
 import { addMenInSelection } from '../EditorUtils';
-import { SelectionRange } from '../types';
-import { MentionsMap } from './editorHelpers';
+import { MentionsMap, SelectionRange } from '../types';
 
 /**
  * Manages TextInput selection tracking and one-shot cursor snapping after

@@ -21,8 +21,10 @@ export interface SelectionRange {
     end: number;
 }
 
+export type MentionsMap = Map<MentionKey, Record<string, string>>;
+
 export interface MentionsWithInputText {
-    map: Map<MentionKey, Record<string, string>>;
+    map: MentionsMap;
     newValue: string;
 }
 
@@ -88,6 +90,8 @@ export interface MentionListRenderProps {
     editorStyles: EditorStyles;
 }
 
+export type TriggerLocation = 'anywhere' | 'new-word-only';
+
 export interface EditorState {
     clearInput?: boolean;
     inputText: string;
@@ -96,7 +100,7 @@ export interface EditorState {
     textInputHeight: string | number;
     isTrackingStarted: boolean;
     suggestionRowHeight: Animated.Value;
-    triggerLocation: string;
+    triggerLocation: TriggerLocation;
     trigger: string;
     selection: SelectionRange;
     forcedSelection?: SelectionRange;
