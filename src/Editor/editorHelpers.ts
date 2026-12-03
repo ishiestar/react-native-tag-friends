@@ -1,4 +1,8 @@
-import { EU } from '../EditorUtils';
+import {
+  findMentionKeyInMap,
+  getSelectedMentionKeys,
+  updateRemainingMentionsIndexes,
+} from '../EditorUtils';
 import { MentionKey, MentionUser, SelectionRange } from '../types';
 
 export const DEFAULT_TRIGGER = '@';
@@ -77,7 +81,7 @@ const prependAdjacentMentions = (
   if (range.end < range.start) {
     return remStr;
   }
-  const mentionKeys = EU.getSelectedMentionKeys(mentionsMap, range);
+  const mentionKeys = getSelectedMentionKeys(mentionsMap, range);
   return mentionKeys.reduceRight(
     (acc, key) => `@${mentionsMap.get(key)![displayKey]} ${acc}`,
     remStr,
@@ -180,7 +184,7 @@ export const buildMentionsTextUpdate = ({
   const indexDelta = text.length - inputText.length;
   const shiftedMap =
     indexDelta !== 0
-      ? EU.updateRemainingMentionsIndexes(
+      ? updateRemainingMentionsIndexes(
           mentionsMap,
           { start: menIndex + 1, end: inputText.length },
           Math.abs(indexDelta),
@@ -259,7 +263,7 @@ const deleteMentionsInRange = ({
   mentionsMap,
   range,
 }: DeleteMentionsParams): void => {
-  const mentionKeys = EU.getSelectedMentionKeys(mentionsMap, range);
+  const mentionKeys = getSelectedMentionKeys(mentionsMap, range);
   mentionKeys.forEach(mentionKey => {
     mentionsMap.delete(mentionKey);
   });
@@ -277,7 +281,7 @@ const applyCollapsedDeletion = ({
 } => {
   // onChangeText fires before onSelectionChange, so deleted char(s) sit before selection.start.
   const deletedEndIndex = Math.max(0, selection.start - 1);
-  const key = EU.findMentionKeyInMap(mentionsMap, deletedEndIndex);
+  const key = findMentionKeyInMap(mentionsMap, deletedEndIndex);
   if (key?.length) {
     mentionsMap.delete(key);
     const afterMentionIndex = Math.max(key[0], key[1] + 1 - charDeleted);
@@ -335,7 +339,7 @@ export const applyDeletion = ({
     }));
   }
 
-  const nextMap = EU.updateRemainingMentionsIndexes(
+  const nextMap = updateRemainingMentionsIndexes(
     workingMap,
     { start: selection.end, end: prevText.length },
     charDeleted,
@@ -355,7 +359,7 @@ export const applyInsertion = ({
   mentionsMap,
 }: ApplyInsertionParams): MentionsMap => {
   const charAdded = Math.abs(text.length - prevText.length);
-  const nextMap = EU.updateRemainingMentionsIndexes(
+  const nextMap = updateRemainingMentionsIndexes(
     mentionsMap,
     { start: selection.end, end: text.length },
     charAdded,
@@ -364,7 +368,7 @@ export const applyInsertion = ({
   if (selection.start !== selection.end) {
     return nextMap;
   }
-  const key = EU.findMentionKeyInMap(nextMap, selection.start - 1);
+  const key = findMentionKeyInMap(nextMap, selection.start - 1);
   if (key?.length) {
     nextMap.delete(key);
   }

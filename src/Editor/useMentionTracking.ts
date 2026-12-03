@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
-import { EU } from '../EditorUtils';
+import { findMentionKeyInMap } from '../EditorUtils';
 import { SelectionRange } from '../types';
 import {
   DEFAULT_TRIGGER,
@@ -139,7 +139,7 @@ const useMentionTracking = ({
       if (
         lastTriggerIndex !== -1 &&
         !trackingRef.current.active &&
-        !EU.findMentionKeyInMap(mentionsMap, lastTriggerIndex) &&
+        !findMentionKeyInMap(mentionsMap, lastTriggerIndex) &&
         inputText.substring(lastTriggerIndex) ===
           inputText.substring(lastSeparatorIndex + 1)
       ) {

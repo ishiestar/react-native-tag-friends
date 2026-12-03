@@ -3,7 +3,7 @@ import {
   NativeSyntheticEvent,
   TextInputSelectionChangeEventData,
 } from 'react-native';
-import { EU } from '../EditorUtils';
+import { addMenInSelection } from '../EditorUtils';
 import { SelectionRange } from '../types';
 import { MentionsMap } from './editorHelpers';
 
@@ -62,7 +62,7 @@ const useForcedSelection = () => {
 
       let nextSelection: SelectionRange = { ...selection };
       if (nextSelection.start !== nextSelection.end) {
-        nextSelection = EU.addMenInSelection(
+        nextSelection = addMenInSelection(
           nextSelection,
           selectionRef.current,
           mentionsMap,

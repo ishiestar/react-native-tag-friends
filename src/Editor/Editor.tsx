@@ -10,7 +10,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { EU } from '../EditorUtils';
+import { getMentionsWithInputText } from '../EditorUtils';
 import MentionList from '../MentionList';
 import {
   EditorProps,
@@ -242,7 +242,7 @@ const Editor: React.FC<EditorProps> = ({
   // Hydrate initialValue on mount or when transitioning from empty text (unless clearing).
   useEffect(() => {
     if (currentInputTextRef.current === '' && initialValue && !clearInput) {
-      const result = EU.getMentionsWithInputText(
+      const result = getMentionsWithInputText(
         initialValue,
         extractionKey,
         displayKey,
