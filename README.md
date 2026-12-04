@@ -25,8 +25,10 @@ import Editor from 'react-native-mention-editor';
   list={this.state.userList} //send the list of user objects
   editorStyles={{
     mainContainer: style.textInputStyle,
+    editorContainer: { maxHeight: 100 }, //use this style to limit the height of the editor
     inputMaskText: { fontFamily: font.regular }, //important to make sure input and
     input: { fontFamily: font.regular }, //inputMaskText styles match exactly
+    mentionsListWrapper: { backgroundColor: "white" } //having this style is important if you have text which can overlap with the mentions list (e.g. when showMentionsBelow is true)
   }}
   displayKey="name" //specify which key in the user object to display
   extractionKey="username" //specify which key is to be treated as the unique ID of user objects
