@@ -1,9 +1,18 @@
 {
   "name": "react-native-mention-editor",
-  "version": "1.0.7",
+  "version": "2.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
   "scripts": {
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc",
+    "typecheck": "tsc --noEmit",
+    "prepare": "npm run build",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [
@@ -13,5 +22,14 @@
   "license": "",
   "peerDependencies": {
     "react-native": "^0.41.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-native": "^0.72.8",
+    "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "core-js@2.6.12": true,
+    "core-js@1.2.7": true
   }
 }
